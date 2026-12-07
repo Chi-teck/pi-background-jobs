@@ -141,13 +141,13 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	);
 });
 
-test("a job that ends after its session was replaced calls nothing on the old session", { timeout: 30_000 }, async (t) => {
+test("a job stopped by a new session calls nothing on the old session", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
 	assert.equal((await pi.tool("job_start", { command: "sleep 1", description: "Outlive the session" })).isError, false);
 	assert.equal((await pi.send({ type: "new_session" })).success, true);
 	const from = pi.events.length;
 
-	// The old instance's job ends meanwhile; a call on its stale context would end pi.
+	// A job that outlived its session would end meanwhile; a call on the old, stale context would end pi.
 	await sleep(2000);
 	assert.deepEqual(await pi.tool("job_list", {}), { text: "No background jobs.", isError: false });
 	assert.deepEqual(pi.events.slice(from).filter(isJobsStatus), []);
