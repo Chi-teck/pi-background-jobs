@@ -86,23 +86,11 @@ Each job writes to `$TMPDIR/pi-jobs-XXXXXX/<id>.output` (`/tmp` when `TMPDIR` is
 
 ## Platforms
 
-Tested with Pi 1.7.0. Linux and macOS are supported, but it has been tested only on Linux. On macOS, `/bin/bash` is
-bash 3.2 (to use a newer bash, set `shellPath`), `stdbuf` is missing, and `$TMPDIR` is on disk, not in RAM.
+Linux and macOS are supported, but it has been tested only on Linux. On macOS, `/bin/bash` is bash 3.2
+(to use a newer bash, set `shellPath`), `stdbuf` is missing, and `$TMPDIR` is on disk, not in RAM.
 
 Windows is not supported: the extension relies on process groups and POSIX signals, which Windows does not have.
 
 ## Development
 
-Needs Node 22.19 or newer.
-
-```bash
-npm install     # Pi's types, TypeScript and Pi's npm build, for the checks below
-npm run check   # type-check
-npm test        # end-to-end tests: each starts Pi in RPC mode with a fake model
-```
-
-The tests run the `pi` on your `PATH`, not the one `npm install` puts in `node_modules/.bin`. `PI_BIN` picks
-another: `PI_BIN=$PWD/node_modules/.bin/pi npm test` tests Pi's npm build under Node. `bun test ./test` runs the
-same tests with Bun's test runner. The tests start jobs and signal their process groups; on Linux,
-`bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent npm test` runs them in a PID namespace of their
-own.
+See [DEVELOPMENT.md](DEVELOPMENT.md).
