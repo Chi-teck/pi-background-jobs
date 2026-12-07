@@ -86,8 +86,8 @@ Each job writes to `$TMPDIR/pi-jobs-XXXXXX/<id>.output` (`/tmp` when `TMPDIR` is
 
 ## Platforms
 
-Linux and macOS are supported, but it has been tested only on Linux. On macOS, `/bin/bash` is bash 3.2 (to use a
-newer bash, set `shellPath`), `stdbuf` is missing, and `$TMPDIR` is on disk, not in RAM.
+Tested with Pi 1.7.0. Linux and macOS are supported, but it has been tested only on Linux. On macOS, `/bin/bash` is
+bash 3.2 (to use a newer bash, set `shellPath`), `stdbuf` is missing, and `$TMPDIR` is on disk, not in RAM.
 
 Windows is not supported: the extension relies on process groups and POSIX signals, which Windows does not have.
 
