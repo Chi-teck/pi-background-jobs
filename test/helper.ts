@@ -11,8 +11,8 @@ export type Event = Record<string, any>;
 const root = join(import.meta.dirname, "..");
 
 // Resolves once pi answers. `settings` goes to settings.json in the run's agent directory. When the test
-// ends, pi is killed if it still runs, and the run's folder is deleted.
-export async function startPi(t: TestContext, options: { settings?: object } = {}) {
+// ends, pi is killed if it still runs, and the run's folder is deleted. `env` adds variables pi inherits.
+export async function startPi(t: TestContext, options: { settings?: object; env?: Record<string, string> } = {}) {
 	// HOME is home/, the agent directory agent/, sessions go to sessions/, TMPDIR is tmp/ and pi runs in
 	// work/. realpath, so that the paths match what pi sees (on macOS, /var is a link).
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-background-jobs-test-")));
@@ -23,6 +23,7 @@ export async function startPi(t: TestContext, options: { settings?: object } = {
 		cwd: join(dir, "work"),
 		env: {
 			...process.env,
+			...options.env,
 			// `npm test` puts node_modules/.bin first, which holds pi's npm build; run the pi the user runs.
 			PATH: process.env.PATH?.split(delimiter).filter((p) => !p.endsWith("/node_modules/.bin")).join(delimiter),
 			HOME: join(dir, "home"),
