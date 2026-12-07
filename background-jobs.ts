@@ -8,6 +8,7 @@ import {
 	DEFAULT_MAX_LINES,
 	formatSize,
 	getShellConfig,
+	isToolCallEventType,
 	truncateTail,
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -208,6 +209,20 @@ export default function (pi: ExtensionAPI) {
 		process.off("exit", killAll); // or each /reload would add one
 	});
 
+	// A bash command ending in a single & leaves a process that nothing tracks or stops. Only the end of the whole
+	// command counts, so `a && b`, `2>&1`, `cmd & wait`, `echo "a&b"` and `echo \&` pass. The user's own ! commands
+	// go through user_bash, not tool_call.
+	pi.on("tool_call", (event) => {
+		if (isToolCallEventType("bash", event) && /(^|[^&\\])&\s*$/.test(event.input.command)) {
+			return {
+				block: true,
+				reason:
+					"A trailing & leaves a process that nothing tracks or stops. Use job_start for " +
+					"a command that keeps running, or remove the & to run it in the foreground.",
+			};
+		}
+	});
+
 	pi.registerTool({
 		name: "job_start",
 		label: "job_start",
@@ -215,6 +230,15 @@ export default function (pi: ExtensionAPI) {
 			"Start a shell command as a background job and return at once. It runs like bash, with " +
 			"stdin from /dev/null; stdout and stderr go to an output file. You get a message when it " +
 			"ends on its own. Running jobs are stopped when the session ends.",
+		promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
+		promptGuidelines: [
+			"Use job_start for commands that run until stopped, such as dev servers and watchers, " +
+				"or that may take more than about a minute, such as long scripts, builds and test runs. " +
+				"Use bash for shorter commands.",
+			"Never leave a process running after a bash call (a trailing `&`, `nohup`, `disown`): " +
+				"nothing tracks or stops it. Use job_start instead.",
+			"Before starting a server with job_start, check job_list for one that is already running.",
+		],
 		parameters: Type.Object({
 			command: Type.String({ description: "Shell command to run" }),
 			description: Type.String({ description: "Short label for the job, 5-10 words" }),

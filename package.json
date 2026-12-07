@@ -1,6 +1,7 @@
 {
   "name": "pi-background-jobs",
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "pi": {
     "extensions": ["./background-jobs.ts"]
