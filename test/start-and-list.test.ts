@@ -56,6 +56,7 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	assert.equal(statSync(dirname(path)).mode & 0o777, 0o700);
 
 	await pi.waitFor(isCleared);
+	await pi.ended(1);
 	assert.equal(
 		readFileSync(path, "utf8"),
 		[
@@ -86,6 +87,8 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	assert.match(running, /Job 3 \(running, /);
 
 	await pi.waitFor(isCleared, from);
+	await pi.ended(2);
+	await pi.ended(3);
 	const ended = (await pi.tool("job_list", {})).text;
 	await sleep(1100);
 	assert.equal((await pi.tool("job_list", {})).text, ended, "the run times grow after the jobs have ended");
@@ -148,6 +151,7 @@ test("a job that ends after its session was replaced calls nothing on the old se
 	await sleep(2000);
 	assert.deepEqual(await pi.tool("job_list", {}), { text: "No background jobs.", isError: false });
 	assert.deepEqual(pi.events.slice(from).filter(isJobsStatus), []);
+	assert.deepEqual(pi.events.filter((e) => e.type === "message_end" && e.message.role === "custom"), []);
 	assert.equal(await pi.quit(), 0);
 	assert.equal(pi.stderr(), "");
 });

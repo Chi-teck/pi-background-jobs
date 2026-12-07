@@ -99,7 +99,16 @@ export async function startPi(t: TestContext, options: { settings?: object; env?
 		}
 		return exitCode;
 	};
+	// Resolves with job `id`'s end message once the agent has settled after it. The message starts a run of its own
+	// or joins the one in progress, and a prompt sent before that run ends would fail.
+	const ended = async (id: number) => {
+		const end = await waitFor(
+			(e) => e.type === "message_end" && e.message.customType === "background-job" && e.message.details?.id === id,
+		);
+		await waitFor((e) => e.type === "agent_settled", events.indexOf(end));
+		return end.message as Event;
+	};
 
 	await send({ type: "get_state" });
-	return { dir, events, stderr: () => stderr, send, prompt, tool, waitFor, quit };
+	return { dir, events, stderr: () => stderr, send, prompt, tool, waitFor, ended, quit };
 }
