@@ -356,8 +356,13 @@ export default function (pi: ExtensionAPI) {
 			if (!jobs.length) return result("No background jobs.");
 			const blocks = jobs.map((job) => {
 				const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-				const stats = statSync(job.outputPath, { throwIfNoEntry: false }); // the user may have deleted it
-				const unread = stats ? `${formatSize(Math.max(0, stats.size - job.readPosition))} unread` : "deleted";
+				let unread: string;
+				try {
+					const stats = statSync(job.outputPath, { throwIfNoEntry: false }); // the user may have deleted it
+					unread = stats ? `${formatSize(Math.max(0, stats.size - job.readPosition))} unread` : "deleted";
+				} catch (error) {
+					unread = `unreadable: ${(error as NodeJS.ErrnoException).code}`; // such as EACCES; list the rest
+				}
 				return (
 					`Job ${job.id} (${job.status}, ${time}): ${job.description}\n` +
 					`Command: ${job.command}\n` +

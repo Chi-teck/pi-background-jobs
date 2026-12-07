@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { startPi } from "./helper.ts";
 
@@ -146,6 +146,11 @@ test("job_output reads a running job's output as it comes; a killed job, a delet
 	assert.equal(unreadable.isError, true);
 	assert.match(unreadable.text, /ENOENT/);
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${lostPath} (deleted)`));
+	// The user makes the output folder unsearchable: job_list still lists the jobs.
+	chmodSync(dirname(lostPath), 0o600);
+	const list = await pi.tool("job_list", {});
+	chmodSync(dirname(lostPath), 0o700);
+	assert.ok(list.text.includes(`Output file: ${lostPath} (unreadable: EACCES)`), list.text);
 	// pi still answers.
 	const reply = (await pi.prompt("hello")).find((e) => e.type === "message_end" && e.message.role === "assistant");
 	assert.equal(reply?.message.content[0].text, "faux saw user: hello");
