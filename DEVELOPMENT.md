@@ -28,8 +28,9 @@ needs Linux and bubblewrap (`bwrap`).
 
 ### Starting it
 
-The launcher takes Pi's `settings.json` and `auth.json` from the folder it is started from; either may be missing.
-Arguments go to Pi. With neither file, there is no model or key, which is enough for the fake model:
+The launcher takes Pi's `settings.json`, `auth.json` and `AGENTS.md` from the folder it is started from; any may be
+missing. Arguments go to Pi. Without `settings.json` and `auth.json`, there is no model or key, which is enough for the
+fake model:
 
 ```bash
 sandbox/pi.sh --provider faux --model faux-1
@@ -39,16 +40,16 @@ The fake model needs no key and answers the same way every time. A prompt such a
 `{"tool": "job_start", "args": {"command": "sleep 30", "description": "Wait"}}` makes it call that tool; any other
 prompt gets a short text answer.
 
-For a real model, keep the two files in a folder of their own that git does not track, such as one outside the
+For a real model, keep the files in a folder of their own that git does not track, such as one outside the
 repository, and start the launcher from there:
 
 ```bash
-cd ~/pi-sandbox                        # holds settings.json and auth.json
+cd ~/pi-sandbox                        # holds settings.json, auth.json and AGENTS.md
 ~/src/pi-background-jobs/sandbox/pi.sh
 ```
 
 At start, the launcher prints the folder the files came from, such as
-`sandbox: settings.json and auth.json from /home/me/pi-sandbox`, or that it found none.
+`sandbox: settings.json auth.json AGENTS.md from /home/me/pi-sandbox`, or that it found none.
 
 The files are Pi's own, in Pi's formats, so a trimmed copy of your Pi configuration works as is:
 
@@ -69,12 +70,14 @@ The files are Pi's own, in Pi's formats, so a trimmed copy of your Pi configurat
   }
   ```
 
+- `AGENTS.md` holds instructions for Pi in the sandbox, as `~/.pi/agent/AGENTS.md` does for your own Pi.
+
 Do not start the launcher from your own Pi configuration folder, `~/.pi/agent`: its `settings.json` would install all
 your Pi packages in the sandbox, and its `auth.json` holds all your keys.
 
 - When the files differ from the previous start's, the launcher copies them into the sandbox's `~/.pi/agent` and
   installs the extension again. Until then, changes Pi makes there, such as a model chosen with `/model`, stay.
-- The copy of `auth.json` is readable only by you, whatever the original's permissions.
+- The copies are readable only by you, whatever the originals' permissions.
 - The sandbox starts with an empty environment, so keys in environment variables do not reach it.
 - Paths under `/home` in `settings.json` do not work: `/home` is hidden.
 

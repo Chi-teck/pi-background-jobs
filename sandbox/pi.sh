@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs pi in a sandbox, for trying the extension without touching your own pi. Start it from a folder
-# that holds the sandbox's pi settings.json and auth.json; either may be missing. Arguments go to pi:
+# that holds the sandbox's pi settings.json, auth.json and AGENTS.md; any may be missing. Arguments go to pi:
 #   cd <folder> && <repo>/sandbox/pi.sh --provider faux --model faux-1
 #
 # pi runs under bubblewrap:
@@ -9,8 +9,8 @@
 #   repository is mounted read-only and sandbox/state read-write, at the same paths as outside;
 # - with HOME=sandbox/state/home, /tmp=sandbox/state/tmp, the working folder sandbox/state/work and a
 #   cleared environment.
-# When settings.json and auth.json in the current folder differ from the previous start's, the start
-# copies them into the sandbox's ~/.pi/agent and installs this repository again with `pi install <repo>`.
+# When settings.json, auth.json and AGENTS.md in the current folder differ from the previous start's, the
+# start copies them into the sandbox's ~/.pi/agent and installs this repository again with `pi install <repo>`.
 # Every start links sandbox.ts, with the fake model and /sandbox-reload, into ~/.pi/agent/extensions.
 # When pi exits, processes still running in the sandbox are listed on stderr; they end with it.
 set -euo pipefail
@@ -46,22 +46,22 @@ ln -sfn "$sandbox/sandbox.ts" "$agent/extensions/sandbox.ts"
 
 # Outside the sandbox, so that the folder may be anywhere, /home included.
 found=()
-for file in settings.json auth.json; do
+for file in settings.json auth.json AGENTS.md; do
 	if [ -f "$file" ]; then found+=("$file"); fi
 done
 seed=$(sha256sum "${found[@]}" </dev/null)
 if [ "$seed" != "$(cat "$agent/.seed" 2>/dev/null)" ]; then
-	rm -f "$agent/settings.json" "$agent/auth.json" "$agent/.repo-installed"
+	rm -f "$agent/settings.json" "$agent/auth.json" "$agent/AGENTS.md" "$agent/.repo-installed"
 	for file in "${found[@]}"; do
 		install -m 600 "$file" "$agent/$file"
 	done
 	printf '%s\n' "$seed" >"$agent/.seed"
 fi
-case ${#found[@]} in
-0) echo "sandbox: no settings.json or auth.json in $PWD; no model or key set up" ;;
-1) echo "sandbox: only ${found[0]} from $PWD" ;;
-2) echo "sandbox: settings.json and auth.json from $PWD" ;;
-esac >&2
+if [ ${#found[@]} = 0 ]; then
+	echo "sandbox: no settings.json, auth.json or AGENTS.md in $PWD; no model or key set up" >&2
+else
+	echo "sandbox: ${found[*]} from $PWD" >&2
+fi
 
 hidden=()
 for dir in /run/user /run/dbus; do
