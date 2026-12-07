@@ -24,7 +24,7 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 		"printf 'progress 0%%\\rprogress 50%%\\rprogress 100%%\\n'",
 		"exit 1",
 	].join("\n");
-	const started = await pi.tool("job_start", { command, description: "Print many lines" });
+	const started = await pi.tool("job_start", { command, label: "Print many lines" });
 	const path = pathOf(started.text);
 
 	const message = await pi.ended(1);
@@ -35,7 +35,7 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 	assert.ok(Number.isInteger(durationMs) && durationMs >= 0 && durationMs <= 15_000, `durationMs ${durationMs}`);
 	assert.deepEqual(details, {
 		id: 1,
-		description: "Print many lines",
+		label: "Print many lines",
 		command,
 		status: "exited 1",
 		exitCode: 1,
@@ -50,7 +50,7 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 		noTimes(message.content),
 		[
 			"Background job 1 ended: exited 1 after Ns.",
-			"Description: Print many lines",
+			"Label: Print many lines",
 			`Command: ${command}`,
 			`Output file: ${path} (${size(statSync(path).size)})`,
 			"Last 20 lines of output:",
@@ -79,7 +79,7 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (${size(statSync(path).size)})`));
 
 	// A last line longer than the message reads: it shows the line's end rather than nothing.
-	const long = await pi.tool("job_start", { command: "printf '%6000s\\n' '' | tr ' ' x", description: "Print a long line" });
+	const long = await pi.tool("job_start", { command: "printf '%6000s\\n' '' | tr ' ' x", label: "Print a long line" });
 	const longMessage = await pi.ended(2);
 	const longEnd = `\nOutput file: ${pathOf(long.text)} (${size(6001)})\nLast 1 lines of output:\n${"x".repeat(4095)}`;
 	assert.ok(longMessage.content.endsWith(longEnd), longMessage.content);
@@ -102,7 +102,7 @@ test("job_view shows a running job's output as it comes; a killed job, a deleted
 	// A running job: each call returns the end of all it has written, the same text until it writes more.
 	const steps = await pi.tool("job_start", {
 		command: `printf 'first\\npar'; ${gate("go")}; printf 'tial\\nsecond\\n'; ${gate("stop")}`,
-		description: "Print in steps",
+		label: "Print in steps",
 	});
 	const path = pathOf(steps.text);
 	await until(() => readFileSync(path, "utf8") === "first\npar");
@@ -124,7 +124,7 @@ test("job_view shows a running job's output as it comes; a killed job, a deleted
 	});
 
 	// A shell that a signal ends has no exit code.
-	const killed = await pi.tool("job_start", { command: "kill -KILL $$", description: "Kill its own shell" });
+	const killed = await pi.tool("job_start", { command: "kill -KILL $$", label: "Kill its own shell" });
 	const killedMessage = await pi.ended(2);
 	assert.equal(killedMessage.details.status, "exited SIGKILL");
 	assert.equal(killedMessage.details.exitCode, null);
@@ -133,7 +133,7 @@ test("job_view shows a running job's output as it comes; a killed job, a deleted
 	assert.equal(await view(2), "Job 2 (exited SIGKILL, Ns): no output");
 
 	// The user deletes the output file before the job ends.
-	const lost = await pi.tool("job_start", { command: `echo hello; ${gate("done")}`, description: "Lose its output file" });
+	const lost = await pi.tool("job_start", { command: `echo hello; ${gate("done")}`, label: "Lose its output file" });
 	const lostPath = pathOf(lost.text);
 	await until(() => readFileSync(lostPath, "utf8") === "hello\n");
 	rmSync(lostPath);

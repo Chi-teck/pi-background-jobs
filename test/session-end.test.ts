@@ -23,8 +23,8 @@ const TRAP = "trap '' TERM; echo ready; sleep 600"; // ignores SIGTERM; prints "
 
 test("session end stops every job: a new session, then quitting", { timeout: 60_000 }, async (t) => {
 	const pi = await startPi(t);
-	const start = async (description: string) => {
-		const { text, isError } = await pi.tool("job_start", { command: TRAP, description });
+	const start = async (label: string) => {
+		const { text, isError } = await pi.tool("job_start", { command: TRAP, label });
 		assert.equal(isError, false, text);
 		const path = pathOf(text);
 		await until(() => readFileSync(path, "utf8") === "ready\n");

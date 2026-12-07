@@ -37,7 +37,7 @@ sandbox/pi.sh --provider faux --model faux-1
 ```
 
 The fake model needs no key and answers the same way every time. A prompt such as
-`{"tool": "job_start", "args": {"command": "sleep 30", "description": "Wait"}}` makes it call that tool; any other
+`{"tool": "job_start", "args": {"command": "sleep 30", "label": "Wait"}}` makes it call that tool; any other
 prompt gets a short text answer.
 
 For a real model, keep the files in a folder of their own that git does not track, such as one outside the

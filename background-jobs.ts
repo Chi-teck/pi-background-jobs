@@ -18,7 +18,7 @@ import { Type } from "typebox";
 
 type Job = {
 	id: number;
-	description: string;
+	label: string;
 	command: string;
 	pgid: number; // child.pid from the spawn: the shell leads its own process group
 	outputPath: string;
@@ -35,7 +35,7 @@ type Job = {
 // The `details` of the end message. pi stores it in the session, so a later version must still read it.
 type EndDetails = {
 	id: number;
-	description: string;
+	label: string;
 	command: string;
 	status: string;
 	exitCode: number | null;
@@ -113,7 +113,7 @@ export default function (pi: ExtensionAPI) {
 	const updateStatus = () => {
 		const running = jobs.filter((job) => !job.endedAt);
 		const text = running.length
-			? `jobs: ${running.length} running: ${running.map((job) => job.description).join(", ")}`
+			? `jobs: ${running.length} running: ${running.map((job) => job.label).join(", ")}`
 			: undefined;
 		ctx?.ui.setStatus("background-jobs", text);
 	};
@@ -134,7 +134,7 @@ export default function (pi: ExtensionAPI) {
 		if (closing) return;
 		updateStatus();
 		if (job.status === "stopped") return;
-		const { id, description, command, status, outputPath } = job;
+		const { id, label, command, status, outputPath } = job;
 		const durationMs = job.endedAt - job.startedAt;
 		let output: string;
 		try {
@@ -153,9 +153,9 @@ export default function (pi: ExtensionAPI) {
 				content:
 					`Background job ${id} ended: ${status} after ${formatDuration(durationMs)}.\n` +
 					(gaveUp ? `${GAVE_UP}\n` : "") +
-					`Description: ${description}\nCommand: ${command}\n${output}`,
+					`Label: ${label}\nCommand: ${command}\n${output}`,
 				display: true,
-				details: { id, description, command, status, exitCode: job.exitCode ?? null, durationMs, outputPath },
+				details: { id, label, command, status, exitCode: job.exitCode ?? null, durationMs, outputPath },
 			},
 			{ deliverAs: "steer", triggerTurn: true },
 		);
@@ -186,9 +186,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerMessageRenderer<EndDetails>("background-job", (message, { expanded, outputPad, keyText }, theme) => {
 		if (!message.details) return undefined; // pi falls back to its default box
-		const { id, description, status, durationMs } = message.details;
+		const { id, label, status, durationMs } = message.details;
 		const color = status === "exited 0" ? "success" : status.startsWith("exited ") ? "error" : "warning";
-		const line = theme.fg(color, `Job ${id} (${description}) ${status} after ${formatDuration(durationMs)}`);
+		const line = theme.fg(color, `Job ${id} (${label}) ${status} after ${formatDuration(durationMs)}`);
 		const hint = theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
 		return new Text(line + (expanded ? `\n${message.content}` : hint), outputPad, 0);
 	});
@@ -240,14 +240,14 @@ export default function (pi: ExtensionAPI) {
 		],
 		parameters: Type.Object({
 			command: Type.String({ description: "Shell command to run" }),
-			description: Type.String({ description: "Short label for the job, 5-10 words" }),
+			label: Type.String({ description: "Short label for the job" }),
 			timeout: Type.Optional(
 				Type.Number({
 					description: "Seconds until the job is stopped (optional, no default). Leave it out for servers",
 				}),
 			),
 		}),
-		async execute(_toolCallId, { command, description, timeout }, _signal, _onUpdate, toolCtx) {
+		async execute(_toolCallId, { command, label, timeout }, _signal, _onUpdate, toolCtx) {
 			if (closing) throw new Error("The session is ending: no new job can start.");
 			// As pi's bash checks its timeout: setTimeout would fire at once for 0, a negative or a longer delay.
 			if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
@@ -293,7 +293,7 @@ export default function (pi: ExtensionAPI) {
 
 			const job: Job = {
 				id,
-				description,
+				label,
 				command,
 				pgid: child.pid,
 				outputPath,
@@ -338,7 +338,7 @@ export default function (pi: ExtensionAPI) {
 			const job = jobById(id);
 			const gaveUp = await stop(job, "stopped"); // or joins the stop in progress; at once for an ended job
 			const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-			const text = `Job ${job.id} (${job.status}, ${time}): ${job.description}\nOutput file: ${job.outputPath}`;
+			const text = `Job ${job.id} (${job.status}, ${time}): ${job.label}\nOutput file: ${job.outputPath}`;
 			return result(gaveUp ? `${text}\n${GAVE_UP}` : text);
 		},
 	});
@@ -362,7 +362,7 @@ export default function (pi: ExtensionAPI) {
 					size = `unreadable: ${(error as NodeJS.ErrnoException).code}`; // such as EACCES; list the rest
 				}
 				return (
-					`Job ${job.id} (${job.status}, ${time}): ${job.description}\n` +
+					`Job ${job.id} (${job.status}, ${time}): ${job.label}\n` +
 					`Command: ${job.command}\n` +
 					`Output file: ${job.outputPath} (${size})`
 				);

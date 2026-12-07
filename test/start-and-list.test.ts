@@ -44,7 +44,7 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 		'echo "inherited: ${PI_SESSION_FILE-none} ${PI_PROVIDER-none} ${PI_MODEL-none} ${PI_REASONING_LEVEL-none}"',
 		'echo "to stdout"; echo "to stderr" >&2; echo "to stdout again"',
 	].join("\n");
-	const start = (command: string, description: string) => pi.tool("job_start", { command, description });
+	const start = (command: string, label: string) => pi.tool("job_start", { command, label });
 	const started = await start(envCommand, "Show the job's environment");
 	assert.equal(started.isError, false);
 	const [, pid, path] = started.text.match(/^Started job 1 \(pid (\d+)\)\. Output file: (.+)\n/) ?? [];
@@ -97,8 +97,8 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 		assert.ok(bytes < 1024);
 		return `${bytes}B`;
 	};
-	const block = (n: number, status: string, description: string, command: string) =>
-		`Job ${n} (${status}, Ns): ${description}\nCommand: ${command}\n` +
+	const block = (n: number, status: string, label: string, command: string) =>
+		`Job ${n} (${status}, Ns): ${label}\nCommand: ${command}\n` +
 		`Output file: ${paths[n - 1]} (${size(paths[n - 1])})`;
 	assert.equal(
 		ended.replace(/, \d+s\): /g, ", Ns): "),
@@ -143,7 +143,7 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 
 test("a job stopped by a new session calls nothing on the old session", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
-	assert.equal((await pi.tool("job_start", { command: "sleep 1", description: "Outlive the session" })).isError, false);
+	assert.equal((await pi.tool("job_start", { command: "sleep 1", label: "Outlive the session" })).isError, false);
 	assert.equal((await pi.send({ type: "new_session" })).success, true);
 	const from = pi.events.length;
 

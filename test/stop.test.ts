@@ -25,8 +25,8 @@ const TRAP = "trap '' TERM; echo ready; sleep 600"; // ignores SIGTERM; prints "
 
 test("job_stop and timeout stop a job's process group and wait until it is gone", { timeout: 60_000 }, async (t) => {
 	const pi = await startPi(t);
-	const start = async (command: string, description: string, timeout?: number) => {
-		const { text, isError } = await pi.tool("job_start", { command, description, ...(timeout && { timeout }) });
+	const start = async (command: string, label: string, timeout?: number) => {
+		const { text, isError } = await pi.tool("job_start", { command, label, ...(timeout && { timeout }) });
 		assert.equal(isError, false, text);
 		return { pid: pidOf(text), path: pathOf(text) };
 	};
@@ -44,12 +44,12 @@ test("job_stop and timeout stop a job's process group and wait until it is gone"
 
 	// A bad timeout is an error, and nothing starts.
 	for (const timeout of [0, -1]) {
-		assert.deepEqual(await pi.tool("job_start", { command: "echo never", description: "Bad timeout", timeout }), {
+		assert.deepEqual(await pi.tool("job_start", { command: "echo never", label: "Bad timeout", timeout }), {
 			text: "Invalid timeout: must be a finite number of seconds",
 			isError: true,
 		});
 	}
-	assert.deepEqual(await pi.tool("job_start", { command: "echo never", description: "Bad timeout", timeout: 2147484 }), {
+	assert.deepEqual(await pi.tool("job_start", { command: "echo never", label: "Bad timeout", timeout: 2147484 }), {
 		text: "Invalid timeout: maximum is 2147483.647 seconds",
 		isError: true,
 	});
@@ -89,7 +89,7 @@ test("job_stop and timeout stop a job's process group and wait until it is gone"
 	assert.equal(details.status, "timed out");
 	assert.equal(details.exitCode, null); // the shell died of SIGTERM
 	assert.ok(details.durationMs >= 1000 && details.durationMs < 3000, `${details.durationMs} ms`);
-	assert.ok(noTimes(content).startsWith("Background job 4 ended: timed out after Ns.\nDescription: Time out\n"), content);
+	assert.ok(noTimes(content).startsWith("Background job 4 ended: timed out after Ns.\nLabel: Time out\n"), content);
 	assertGone(timed.pid);
 
 	// job_stop while the timeout's stop waits for SIGKILL joins it and returns `timed out`; the message still comes.
@@ -127,7 +127,7 @@ test("a job stops at the 256 MiB output limit", { timeout: 30_000 }, async (t) =
 	const pi = await startPi(t);
 	// 8 MiB at a time, about 140 MB/s: the limit is reached after about 2 s, and by little.
 	const command = "while :; do yes | head -c 8388608; sleep 0.05; done";
-	const started = await pi.tool("job_start", { command, description: "Print without end" });
+	const started = await pi.tool("job_start", { command, label: "Print without end" });
 	assert.equal(started.isError, false, started.text);
 
 	const message = await pi.ended(1);
