@@ -1,0 +1,22 @@
+{
+  "name": "pi-background-jobs",
+  "version": "0.1.0",
+  "type": "module",
+  "pi": {
+    "extensions": ["./background-jobs.ts"]
+  },
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@types/node": "^22.19.0",
+    "typescript": "^7.0.2"
+  }
+}
