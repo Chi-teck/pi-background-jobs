@@ -25,7 +25,6 @@ type Job = {
 	status: string; // "running" until the first event that ends the job, such as "exited 1"
 	startedAt: number;
 	endedAt?: number;
-	readPosition: number; // bytes of output already returned by job_output: the file's size at that call
 	exitCode?: number | null; // the shell's exit code; null when a signal ended it
 	timeoutTimer?: NodeJS.Timeout; // stops the job at its timeout
 	sizeTimer?: NodeJS.Timeout; // checks the output file's size every 250 ms
@@ -62,17 +61,17 @@ const clean = (text: string) =>
 		.join("\n")
 		.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
 
-// Reads a job's output file from byte `from` to its end, but at most its last `maxBytes`, then cleans it and keeps
-// its last `maxLines` lines. Returns the file's size as read and whether output after `from` was skipped. Throws when
-// the file cannot be read.
-const readOutput = (path: string, from: number, maxBytes: number, maxLines: number) => {
+// Reads the end of a job's output file, at most its last `maxBytes`, then cleans it and keeps its last `maxLines`
+// lines. Returns the file's size as read and whether the start of the file was skipped. Throws when the file cannot
+// be read.
+const readOutput = (path: string, maxBytes: number, maxLines: number) => {
 	const fd = openSync(path, "r");
 	try {
 		const size = fstatSync(fd).size;
-		const start = Math.max(from, size - maxBytes);
+		const start = Math.max(0, size - maxBytes);
 		// Reading one byte more shows whether the first line is cut: if so, it is dropped.
-		const extra = start > from ? 1 : 0;
-		const buffer = Buffer.alloc(Math.max(0, size - start + extra)); // empty when the file shrank below `from`
+		const extra = start > 0 ? 1 : 0;
+		const buffer = Buffer.alloc(size - start + extra);
 		let data = buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, start - extra));
 		if (extra) {
 			// Drop the cut first line, unless it is all there is: then keep its end, without the extra byte.
@@ -80,7 +79,7 @@ const readOutput = (path: string, from: number, maxBytes: number, maxLines: numb
 			data = data.subarray(newline >= 0 && newline < data.length - 1 ? newline + 1 : 1);
 		}
 		const text = clean(data.toString()).replace(/\n$/, ""); // so a cut and an uncut result end alike
-		return { size, skipped: start > from, ...truncateTail(text, { maxLines, maxBytes }) };
+		return { size, skipped: start > 0, ...truncateTail(text, { maxLines, maxBytes }) };
 	} finally {
 		closeSync(fd);
 	}
@@ -139,7 +138,7 @@ export default function (pi: ExtensionAPI) {
 		const durationMs = job.endedAt - job.startedAt;
 		let output: string;
 		try {
-			const { size, skipped, truncated, outputLines, content } = readOutput(outputPath, 0, 4096, 20);
+			const { size, skipped, truncated, outputLines, content } = readOutput(outputPath, 4096, 20);
 			const heading = skipped || truncated ? `Last ${outputLines} lines of output:` : "Output:";
 			const lines = content ? `${heading}\n${content}` : "No output.";
 			output = `Output file: ${outputPath} (${formatSize(size)})\n${lines}`;
@@ -300,7 +299,6 @@ export default function (pi: ExtensionAPI) {
 				outputPath,
 				status: "running",
 				startedAt: Date.now(),
-				readPosition: 0,
 			};
 			jobs.push(job);
 			child.once("exit", (code, signal) => {
@@ -319,9 +317,9 @@ export default function (pi: ExtensionAPI) {
 
 			return result(
 				`Started job ${id} (pid ${child.pid}). Output file: ${outputPath}\n` +
-					"You will get a message when the job ends. Do not sleep or poll job_output to wait for it: " +
+					"You will get a message when the job ends. Do not sleep or poll job_view to wait for it: " +
 					"go on with other work, or end your turn if there is nothing else to do. A server never " +
-					"ends: to see that it is ready, check job_output or send it a request.",
+					"ends: to see that it is ready, check job_view or send it a request.",
 			);
 		},
 	});
@@ -349,24 +347,24 @@ export default function (pi: ExtensionAPI) {
 		name: "job_list",
 		label: "job_list",
 		description:
-			"List this session's background jobs, running and ended, with status, run time, unread " +
-			"output and output file.",
+			"List this session's background jobs, running and ended, with status, run time, output " +
+			"file and its size.",
 		parameters: Type.Object({}),
 		async execute() {
 			if (!jobs.length) return result("No background jobs.");
 			const blocks = jobs.map((job) => {
 				const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-				let unread: string;
+				let size: string;
 				try {
 					const stats = statSync(job.outputPath, { throwIfNoEntry: false }); // the user may have deleted it
-					unread = stats ? `${formatSize(Math.max(0, stats.size - job.readPosition))} unread` : "deleted";
+					size = stats ? formatSize(stats.size) : "deleted";
 				} catch (error) {
-					unread = `unreadable: ${(error as NodeJS.ErrnoException).code}`; // such as EACCES; list the rest
+					size = `unreadable: ${(error as NodeJS.ErrnoException).code}`; // such as EACCES; list the rest
 				}
 				return (
 					`Job ${job.id} (${job.status}, ${time}): ${job.description}\n` +
 					`Command: ${job.command}\n` +
-					`Output file: ${job.outputPath} (${unread})`
+					`Output file: ${job.outputPath} (${size})`
 				);
 			});
 			return result(blocks.join("\n\n"));
@@ -374,23 +372,22 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerTool({
-		name: "job_output",
-		label: "job_output",
+		name: "job_view",
+		label: "job_view",
 		description:
-			"Return a background job's status and its output since the last job_output call for it: " +
-			`at most the last ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB, with skipped lines ` +
-			"left in the output file. Works for running and ended jobs.",
+			"Show a background job's status and the end of its output: at most the last " +
+			`${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB, with earlier lines left in the output ` +
+			"file. Works for running and ended jobs. You get a message when a job ends: do not call this " +
+			"to wait for it.",
 		parameters: Type.Object({
 			id: Type.Number({ description: "Job id from job_start or job_list" }),
 		}),
 		async execute(_toolCallId, { id }) {
 			const job = jobById(id);
-			const output = readOutput(job.outputPath, job.readPosition, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES);
-			const newBytes = output.size - job.readPosition;
-			job.readPosition = output.size; // all new output counts as read, skipped output too
+			const output = readOutput(job.outputPath, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES);
 			const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-			const news = newBytes > 0 ? `${formatSize(newBytes)} new output` : "no new output";
-			let text = `Job ${job.id} (${job.status}, ${time}): ${news}`;
+			const size = output.size > 0 ? `${formatSize(output.size)} of output` : "no output";
+			let text = `Job ${job.id} (${job.status}, ${time}): ${size}`;
 			if (output.content) text += `\n${output.content}`;
 			if (output.skipped || output.truncated) {
 				text += `\n\n[Showing the last ${output.outputLines} lines. Output file: ${job.outputPath}]`;

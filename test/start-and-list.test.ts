@@ -9,9 +9,9 @@ const isJobsStatus = (e: Event) =>
 // A cleared status arrives without statusText: JSON drops undefined.
 const isCleared = (e: Event) => isJobsStatus(e) && e.statusText === undefined;
 const GUIDANCE =
-	"You will get a message when the job ends. Do not sleep or poll job_output to wait for it: " +
+	"You will get a message when the job ends. Do not sleep or poll job_view to wait for it: " +
 	"go on with other work, or end your turn if there is nothing else to do. A server never " +
-	"ends: to see that it is ready, check job_output or send it a request.";
+	"ends: to see that it is ready, check job_view or send it a request.";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("job_start runs a command as pi's bash does, and job_list lists the jobs", { timeout: 30_000 }, async (t) => {
@@ -99,7 +99,7 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	};
 	const block = (n: number, status: string, description: string, command: string) =>
 		`Job ${n} (${status}, Ns): ${description}\nCommand: ${command}\n` +
-		`Output file: ${paths[n - 1]} (${size(paths[n - 1])} unread)`;
+		`Output file: ${paths[n - 1]} (${size(paths[n - 1])})`;
 	assert.equal(
 		ended.replace(/, \d+s\): /g, ", Ns): "),
 		[

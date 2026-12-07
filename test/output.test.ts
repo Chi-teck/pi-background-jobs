@@ -16,7 +16,7 @@ const until = async (check: () => boolean) => {
 	}
 };
 
-test("a job's end message and job_output show the end of its output, cleaned", { timeout: 30_000 }, async (t) => {
+test("a job's end message and job_view show the end of its output, cleaned", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
 	const command = [
 		'for i in $(seq 1 2500); do echo "line $i"; done',
@@ -61,13 +61,13 @@ test("a job's end message and job_output show the end of its output, cleaned", {
 	const file = readFileSync(path, "utf8");
 	assert.ok(file.includes("\x1b[1;31m") && file.includes("progress 0%\rprogress 50%\r"));
 
-	// The message moved no read position: job_output returns the last 2000 lines.
-	const output = await pi.tool("job_output", { id: 1 });
-	assert.equal(output.isError, false);
+	// job_view returns the last 2000 lines, and the same text on every call.
+	const view = await pi.tool("job_view", { id: 1 });
+	assert.equal(view.isError, false);
 	assert.equal(
-		noTimes(output.text),
+		noTimes(view.text),
 		[
-			`Job 1 (exited 1, Ns): ${size(statSync(path).size)} new output`,
+			`Job 1 (exited 1, Ns): ${size(statSync(path).size)} of output`,
 			...Array.from({ length: 1998 }, (_, i) => `line ${503 + i}`),
 			"red text",
 			"progress 100%",
@@ -75,8 +75,8 @@ test("a job's end message and job_output show the end of its output, cleaned", {
 			`[Showing the last 2000 lines. Output file: ${path}]`,
 		].join("\n"),
 	);
-	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (0B unread)`));
-	assert.equal(noTimes((await pi.tool("job_output", { id: 1 })).text), "Job 1 (exited 1, Ns): no new output");
+	assert.deepEqual(await pi.tool("job_view", { id: 1 }), view);
+	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (${size(statSync(path).size)})`));
 
 	// A last line longer than the message reads: it shows the line's end rather than nothing.
 	const long = await pi.tool("job_start", { command: "printf '%6000s\\n' '' | tr ' ' x", description: "Print a long line" });
@@ -89,37 +89,36 @@ test("a job's end message and job_output show the end of its output, cleaned", {
 	assert.deepEqual(pi.events.filter((e) => e.type === "extension_error"), []);
 });
 
-test("job_output reads a running job's output as it comes; a killed job, a deleted file, an unknown id", { timeout: 30_000 }, async (t) => {
+test("job_view shows a running job's output as it comes; a killed job, a deleted file, an unknown id", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
 	const gate = (name: string) => `until [ -e ${name} ]; do sleep 0.1; done`;
 	const touch = (name: string) => writeFileSync(join(pi.dir, "work", name), "");
-	const output = async (id: number) => {
-		const { text, isError } = await pi.tool("job_output", { id });
+	const view = async (id: number) => {
+		const { text, isError } = await pi.tool("job_view", { id });
 		assert.equal(isError, false, text);
 		return noTimes(text);
 	};
 
-	// A running job: the first call returns what it has written, the next only what came after.
+	// A running job: each call returns the end of all it has written, the same text until it writes more.
 	const steps = await pi.tool("job_start", {
 		command: `printf 'first\\npar'; ${gate("go")}; printf 'tial\\nsecond\\n'; ${gate("stop")}`,
 		description: "Print in steps",
 	});
 	const path = pathOf(steps.text);
 	await until(() => readFileSync(path, "utf8") === "first\npar");
-	assert.equal(await output(1), "Job 1 (running, Ns): 9B new output\nfirst\npar");
+	assert.equal(await view(1), "Job 1 (running, Ns): 9B of output\nfirst\npar");
+	assert.equal(await view(1), "Job 1 (running, Ns): 9B of output\nfirst\npar");
 	touch("go");
 	await until(() => readFileSync(path, "utf8").endsWith("second\n"));
-	// The read position was inside a line: the result starts with the rest of it.
-	assert.equal(await output(1), "Job 1 (running, Ns): 12B new output\ntial\nsecond");
-	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (0B unread)`));
-	assert.equal(await output(1), "Job 1 (running, Ns): no new output");
+	assert.equal(await view(1), "Job 1 (running, Ns): 21B of output\nfirst\npartial\nsecond");
+	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (21B)`));
 	touch("stop");
 	const message = await pi.ended(1);
 	assert.equal(message.details.status, "exited 0");
 	assert.equal(message.details.exitCode, 0);
 	assert.ok(message.content.endsWith(`\nOutput file: ${path} (21B)\nOutput:\nfirst\npartial\nsecond`), message.content);
 
-	assert.deepEqual(await pi.tool("job_output", { id: 99 }), {
+	assert.deepEqual(await pi.tool("job_view", { id: 99 }), {
 		text: "No background job with id 99. job_list lists this session's jobs.",
 		isError: true,
 	});
@@ -131,6 +130,7 @@ test("job_output reads a running job's output as it comes; a killed job, a delet
 	assert.equal(killedMessage.details.exitCode, null);
 	assert.ok(killedMessage.content.startsWith("Background job 2 ended: exited SIGKILL after "), killedMessage.content);
 	assert.ok(killedMessage.content.endsWith(`\nOutput file: ${pathOf(killed.text)} (0B)\nNo output.`), killedMessage.content);
+	assert.equal(await view(2), "Job 2 (exited SIGKILL, Ns): no output");
 
 	// The user deletes the output file before the job ends.
 	const lost = await pi.tool("job_start", { command: `echo hello; ${gate("done")}`, description: "Lose its output file" });
@@ -142,7 +142,7 @@ test("job_output reads a running job's output as it comes; a killed job, a delet
 	assert.equal(lostMessage.details.status, "exited 0");
 	assert.ok(lostMessage.content.includes(`\nOutput file: ${lostPath}\n`), lostMessage.content);
 	assert.match(lostMessage.content, /\nCannot read the output file: .*ENOENT/);
-	const unreadable = await pi.tool("job_output", { id: 3 });
+	const unreadable = await pi.tool("job_view", { id: 3 });
 	assert.equal(unreadable.isError, true);
 	assert.match(unreadable.text, /ENOENT/);
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${lostPath} (deleted)`));
