@@ -304,14 +304,11 @@ export default function (pi: ExtensionAPI): void {
   let closing = false;
 
   /**
-   * Shows the running jobs in pi's status line, or clears it when none runs.
+   * Shows the number of running jobs in pi's status line, or clears it when none runs.
    */
   const updateStatus = (): void => {
-    const labels = jobs.filter((job) => !job.endedAtMs).map((job) => job.label);
-    const text = labels.length
-      ? `jobs: ${labels.length} running: ${labels.join(", ")}`
-      : undefined;
-    ctx?.ui.setStatus("background-jobs", text);
+    const count = jobs.filter((job) => !job.endedAtMs).length;
+    ctx?.ui.setStatus("background-jobs", count ? `jobs: ${count} running` : undefined);
   };
 
   /**

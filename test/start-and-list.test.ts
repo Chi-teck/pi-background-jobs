@@ -167,13 +167,13 @@ test(
     assert.deepEqual(
       pi.events.filter(isJobsStatus).map((event) => event.statusText),
       [
-        "jobs: 1 running: Show the job's environment",
+        "jobs: 1 running",
         undefined,
-        "jobs: 1 running: Exit with code 3",
-        "jobs: 2 running: Exit with code 3, Kill its own shell",
-        "jobs: 1 running: Kill its own shell",
+        "jobs: 1 running",
+        "jobs: 2 running",
+        "jobs: 1 running",
         undefined,
-        "jobs: 1 running: Lint | test\nand\r\nbuild",
+        "jobs: 1 running",
         undefined,
       ],
     );

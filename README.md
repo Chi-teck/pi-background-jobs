@@ -22,7 +22,7 @@ Work with the agent as usual: it runs commands that never end or take a while as
 when it needs to, and reacts when a job ends, even while you are away. You can also ask it to run something in the
 background, show what is running or what a job printed, or stop a job.
 
-The status line lists the running jobs. When a job ends, a message such as
+The status line shows how many jobs are running. When a job ends, a message such as
 `Job 3 (Run unit tests) exited 1 after 2m 14s` appears; Ctrl+O expands it with the last lines of output.
 
 A job runs with the same shell, working directory and environment as the agent's `bash` commands. It gets no input, so
