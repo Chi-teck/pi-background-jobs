@@ -32,6 +32,12 @@ Each job writes its output to a file under `$TMPDIR/pi-jobs-*/` (`/tmp` by defau
 files; they go when the temporary directory is cleared, for example at reboot. A job is stopped when its file reaches a
 size limit. On Linux, `/tmp` is often held in RAM: if memory is short, set `TMPDIR` to a directory on disk.
 
+## Security
+
+The message sent to the agent when a job ends, which includes the last lines of the job's output, reaches the model as
+a user message. The model cannot tell it from your own messages, so text in the output may be taken as your
+instructions. Be careful with jobs whose output you do not trust.
+
 ## Limitations
 
 - Jobs stop when the session ends: on quit, `/reload` or a switch to another session, and in print mode (`pi -p`) once
