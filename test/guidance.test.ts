@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startPi } from "./helper.ts";
+import { startPi, type Event } from "./helper.ts";
 
 // job_start's prompt snippet and guidelines, and the reason the bash hook gives, word for word.
 const SNIPPET = "Run a command as a background job (servers, watchers, long scripts and tests)";
@@ -15,6 +15,11 @@ const GUIDELINES = [
 const REASON =
 	"A trailing & leaves a process that nothing tracks or stops. Use job_start for " +
 	"a command that keeps running, or remove the & to run it in the foreground.";
+// The advice on waiting for a job in job_start's description, word for word.
+const WAITING =
+	"You get a message when it ends on its own. Do not sleep or poll job_view to wait for it: go on with other " +
+	"work, or end your turn if there is nothing else to do. A server never ends: to see that it is ready, check " +
+	"job_view or send it a request.";
 
 test("the system prompt points the model to job_start, and bash refuses a trailing &", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
@@ -46,6 +51,25 @@ test("the system prompt points the model to job_start, and bash refuses a traili
 	const lines = (name: string) => sections[name]?.split("\n") ?? [];
 	assert.ok(lines("tools").includes(`- job_start: ${SNIPPET}`), String(sections.tools));
 	for (const guideline of GUIDELINES) assert.ok(lines("rules").includes(`- ${guideline}`), String(sections.rules));
+
+	assert.equal(await pi.quit(), 0);
+	assert.equal(pi.stderr(), "");
+	assert.deepEqual(pi.events.filter((e) => e.type === "extension_error"), []);
+});
+
+test("job_start's description tells the model how to wait for a job, also with a custom system prompt", { timeout: 30_000 }, async (t) => {
+	const pi = await startPi(t, { args: ["--system-prompt", "Custom prompt."] });
+	await pi.prompt("hello"); // pi declares the system prompt and the tools at the first run
+
+	const { data } = await pi.send({ type: "get_messages" });
+	const system: Event[] = data.messages.filter((message: Event) => message.role === "system");
+	// The custom prompt replaces the default one, with the tools' snippets and guidelines; the tools' descriptions
+	// still reach the model.
+	const prompt = JSON.stringify(system.map(({ content, sections }) => ({ content, sections })));
+	assert.ok(prompt.includes("Custom prompt.") && !prompt.includes("job_start"), prompt);
+	const tools: Event[] = system.flatMap((message) => message.toolsAdded ?? []);
+	const description = tools.find((tool) => tool.name === "job_start")?.description;
+	assert.ok(description?.includes(WAITING), description);
 
 	assert.equal(await pi.quit(), 0);
 	assert.equal(pi.stderr(), "");

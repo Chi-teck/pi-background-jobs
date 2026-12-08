@@ -228,7 +228,9 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Start a shell command as a background job and return at once. It runs like bash, with " +
 			"stdin from /dev/null; stdout and stderr go to an output file. You get a message when it " +
-			"ends on its own. Running jobs are stopped when the session ends.",
+			"ends on its own. Do not sleep or poll job_view to wait for it: go on with other work, or " +
+			"end your turn if there is nothing else to do. A server never ends: to see that it is " +
+			"ready, check job_view or send it a request. Running jobs are stopped when the session ends.",
 		promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
 		promptGuidelines: [
 			"Use job_start for commands that run until stopped, such as dev servers and watchers, " +
@@ -315,12 +317,7 @@ export default function (pi: ExtensionAPI) {
 			}, 250);
 			updateStatus();
 
-			return result(
-				`Started job ${id} (pid ${child.pid}). Output file: ${outputPath}\n` +
-					"You will get a message when the job ends. Do not sleep or poll job_view to wait for it: " +
-					"go on with other work, or end your turn if there is nothing else to do. A server never " +
-					"ends: to see that it is ready, check job_view or send it a request.",
-			);
+			return result(`Started job ${id} (pid ${child.pid}). Output file: ${outputPath}`);
 		},
 	});
 

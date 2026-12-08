@@ -6,7 +6,7 @@ import { startPi } from "./helper.ts";
 
 // pi's formatSize, for the sizes these tests meet: the test process does not load pi.
 const size = (bytes: number) => (bytes < 1024 ? `${bytes}B` : `${(bytes / 1024).toFixed(1)}KB`);
-const pathOf = (text: string) => text.match(/Output file: (.+)\n/)![1];
+const pathOf = (text: string) => text.match(/Output file: (.+)/)![1];
 const noTimes = (text: string) => text.replace(/, \d+s\)/g, ", Ns)").replace(/after \d+s\./g, "after Ns.");
 
 // Polls until `check` holds, so that nothing depends on timing.

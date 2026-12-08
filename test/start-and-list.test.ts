@@ -8,10 +8,6 @@ const isJobsStatus = (e: Event) =>
 	e.type === "extension_ui_request" && e.method === "setStatus" && e.statusKey === "background-jobs";
 // A cleared status arrives without statusText: JSON drops undefined.
 const isCleared = (e: Event) => isJobsStatus(e) && e.statusText === undefined;
-const GUIDANCE =
-	"You will get a message when the job ends. Do not sleep or poll job_view to wait for it: " +
-	"go on with other work, or end your turn if there is nothing else to do. A server never " +
-	"ends: to see that it is ready, check job_view or send it a request.";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("job_start runs a command as pi's bash does, and job_list lists the jobs", { timeout: 30_000 }, async (t) => {
@@ -47,9 +43,8 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	const start = (command: string, label: string) => pi.tool("job_start", { command, label });
 	const started = await start(envCommand, "Show the job's environment");
 	assert.equal(started.isError, false);
-	const [, pid, path] = started.text.match(/^Started job 1 \(pid (\d+)\)\. Output file: (.+)\n/) ?? [];
+	const [, pid, path] = started.text.match(/^Started job 1 \(pid (\d+)\)\. Output file: (.+)$/) ?? [];
 	assert.ok(path, started.text);
-	assert.equal(started.text, `Started job 1 (pid ${pid}). Output file: ${path}\n${GUIDANCE}`);
 	assert.equal(dirname(dirname(path)), join(pi.dir, "tmp"));
 	assert.match(basename(dirname(path)), /^pi-jobs-.{6}$/);
 	assert.equal(basename(path), "1.output");
@@ -80,7 +75,7 @@ test("job_start runs a command as pi's bash does, and job_list lists the jobs", 
 	const from = pi.events.length;
 	const exitCode = await start("echo before-exit; sleep 2; exit 3", "Exit with code 3");
 	const killed = await start("echo before-kill; sleep 3; kill -KILL $$", "Kill its own shell");
-	const pathOf = (text: string) => text.match(/Output file: (.+)\n/)![1];
+	const pathOf = (text: string) => text.match(/Output file: (.+)/)![1];
 	const paths = [path, pathOf(exitCode.text), pathOf(killed.text)];
 	const running = (await pi.tool("job_list", {})).text;
 	assert.match(running, /Job 2 \(running, /);

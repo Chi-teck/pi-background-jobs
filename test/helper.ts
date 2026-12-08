@@ -11,14 +11,18 @@ export type Event = Record<string, any>;
 const root = join(import.meta.dirname, "..");
 
 // Resolves once pi answers. `settings` goes to settings.json in the run's agent directory. When the test
-// ends, pi is killed if it still runs, and the run's folder is deleted. `env` adds variables pi inherits.
-export async function startPi(t: TestContext, options: { settings?: object; env?: Record<string, string> } = {}) {
+// ends, pi is killed if it still runs, and the run's folder is deleted. `env` adds variables pi inherits, and
+// `args` arguments pi gets.
+export async function startPi(
+	t: TestContext,
+	options: { settings?: object; env?: Record<string, string>; args?: string[] } = {},
+) {
 	// HOME is home/, the agent directory agent/, sessions go to sessions/, TMPDIR is tmp/ and pi runs in
 	// work/. realpath, so that the paths match what pi sees (on macOS, /var is a link).
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-background-jobs-test-")));
 	for (const name of ["home", "agent", "sessions", "tmp", "work"]) mkdirSync(join(dir, name));
 	if (options.settings) writeFileSync(join(dir, "agent", "settings.json"), JSON.stringify(options.settings));
-	const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1", "--no-session"];
+	const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1", "--no-session", ...(options.args ?? [])];
 	const child = spawn(process.env.PI_BIN || "pi", [...args, "-e", join(root, "test", "fake-model.ts"), "-e", root], {
 		cwd: join(dir, "work"),
 		env: {
