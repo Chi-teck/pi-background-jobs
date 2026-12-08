@@ -634,32 +634,20 @@ export default function (pi: ExtensionAPI): void {
     name: "job_list",
     label: "job_list",
     description:
-      "List this session's background jobs, running and ended, with status, run time, " +
-      "output file and its size.",
+      "List this session's background jobs, running and ended, as a table of ID, label " +
+      "and status. job_view shows a job's command, run time, output file and output.",
     parameters: Type.Object({}),
     async execute() {
       if (!jobs.length) {
         return toToolResult("No background jobs.");
       }
-      const blocks = jobs.map((job) => {
-        const durationMs = (job.endedAtMs ?? Date.now()) - job.startedAtMs;
-        const durationText = formatDuration(durationMs);
-        let sizeText: string;
-        try {
-          // The user may have deleted the file.
-          const stats = statSync(job.outputPath, { throwIfNoEntry: false });
-          sizeText = stats ? formatSize(stats.size) : "deleted";
-        } catch (error) {
-          // Such as EACCES: list the rest.
-          sizeText = `unreadable: ${toErrorCode(error)}`;
-        }
-        return (
-          `Job ${job.id} (${formatStatus(job)}, ${durationText}): ${job.label}\n` +
-          `Command: ${job.command}\n` +
-          `Output file: ${job.outputPath} (${sizeText})`
-        );
+      const rows = jobs.map((job) => {
+        // The label is the agent's free text: a | or a line break in it would break the table.
+        const label = job.label.replace(/\|/gu, "\\|").replace(/\r\n?|\n/gu, " ");
+        return `| ${job.id} | ${label} | ${formatStatus(job)} |`;
       });
-      return toToolResult(blocks.join("\n\n"));
+      const header = "| ID | Label | Status |\n|----|-------|--------|";
+      return toToolResult([header, ...rows].join("\n"));
     },
   });
 

@@ -103,41 +103,45 @@ test(
     const killStart = await start(killCommand, "Kill its own shell");
     const paths = [path, toOutputPath(exitStart.text), toOutputPath(killStart.text)];
     const runningList = (await pi.callTool("job_list", {})).text;
-    assert.match(runningList, /Job 2 \(running, /u);
-    assert.match(runningList, /Job 3 \(running, /u);
+    assert.equal(
+      runningList,
+      [
+        "| ID | Label | Status |",
+        "|----|-------|--------|",
+        "| 1 | Show the job's environment | exited 0 |",
+        "| 2 | Exit with code 3 | running |",
+        "| 3 | Kill its own shell | running |",
+      ].join("\n"),
+    );
 
     await pi.waitFor(isCleared, fromIndex);
     await pi.waitForEnd(2);
     await pi.waitForEnd(3);
-    const endedList = (await pi.callTool("job_list", {})).text;
+    const exitView = (await pi.callTool("job_view", { id: 2 })).text;
+    const killView = (await pi.callTool("job_view", { id: 3 })).text;
+    assert.match(exitView, /^Duration: 2s$/mu);
+    assert.match(killView, /^Duration: 3s$/mu);
     await sleep(1100);
+    const runTimeMessage = "the run times grow after the jobs have ended";
+    assert.equal((await pi.callTool("job_view", { id: 2 })).text, exitView, runTimeMessage);
+    assert.equal((await pi.callTool("job_view", { id: 3 })).text, killView, runTimeMessage);
+
+    // A label's | and line breaks would break the table.
+    const tableStart = await start("true", "Lint | test\nand\r\nbuild");
+    paths.push(toOutputPath(tableStart.text));
+    await pi.waitForEnd(4);
+    const endedList = (await pi.callTool("job_list", {})).text;
     assert.equal(
-      (await pi.callTool("job_list", {})).text,
       endedList,
-      "the run times grow after the jobs have ended",
-    );
-    const formatFileSize = (file: string): string => {
-      const bytes = statSync(file).size;
-      assert.ok(bytes < 1024);
-      return `${bytes}B`;
-    };
-    const formatBlock = (id: number, status: string, label: string, command: string): string => {
-      const file = paths[id - 1] ?? assert.fail(`no output file for job ${id}`);
-      return (
-        `Job ${id} (${status}, Ns): ${label}\nCommand: ${command}\n` +
-        `Output file: ${file} (${formatFileSize(file)})`
-      );
-    };
-    assert.equal(
-      endedList.replace(/, \d+s\): /gu, ", Ns): "),
       [
-        formatBlock(1, "exited 0", "Show the job's environment", envCommand),
-        formatBlock(2, "exited 3", "Exit with code 3", exitCommand),
-        formatBlock(3, "exited SIGKILL", "Kill its own shell", killCommand),
-      ].join("\n\n"),
+        "| ID | Label | Status |",
+        "|----|-------|--------|",
+        "| 1 | Show the job's environment | exited 0 |",
+        "| 2 | Exit with code 3 | exited 3 |",
+        "| 3 | Kill its own shell | exited SIGKILL |",
+        "| 4 | Lint \\| test and build | exited 0 |",
+      ].join("\n"),
     );
-    assert.match(endedList, /Job 2 \(exited 3, 2s\)/u);
-    assert.match(endedList, /Job 3 \(exited SIGKILL, 3s\)/u);
 
     // A spawn that throws at once: the command is over Linux's limit for one argument.
     const tooLongStart = await start(`echo ${"x".repeat(2 * 1024 * 1024)}`, "Too long");
@@ -168,6 +172,8 @@ test(
         "jobs: 1 running: Exit with code 3",
         "jobs: 2 running: Exit with code 3, Kill its own shell",
         "jobs: 1 running: Kill its own shell",
+        undefined,
+        "jobs: 1 running: Lint | test\nand\r\nbuild",
         undefined,
       ],
     );

@@ -175,7 +175,8 @@ test(
     const stoppingStatus = "stopping (exited SIGTERM)";
     assert.equal(wrappedStop.text, formatView(wrappedJob, stoppingStatus, ["ready"]));
     const stoppingList = (await pi.callTool("job_list", {})).text;
-    assert.match(stoppingList, /^Job 5 \(stopping \(exited SIGTERM\), \d+s\): /mu);
+    const stoppingRow = "| 5 | Shut down slowly behind a shell | stopping (exited SIGTERM) |";
+    assert.ok(stoppingList.includes(`\n${stoppingRow}`), stoppingList);
     const slowStop = await stop(3);
     assertElapsed(slowStop.elapsedMs, 2500, 3500);
     assert.equal(slowStop.text, formatView(slowJob, "running", ["ready"]));
@@ -225,7 +226,7 @@ test(
     const stubbornJob = await startReady(TRAP, "Ignore SIGTERM, then time out", 1);
     await waitUntil(async () => {
       const listText = (await pi.callTool("job_list", {})).text;
-      return listText.includes("Job 8 (stopping (timed out), ");
+      return listText.includes("\n| 8 | Ignore SIGTERM, then time out | stopping (timed out) |");
     });
     const joinedStop = await stop(8, "SIGKILL");
     assertElapsed(joinedStop.elapsedMs, 0, 1500);
@@ -239,8 +240,8 @@ test(
     assert.equal((await pi.waitForEnd(10)).details.status, "exited 0");
     await sleep(2100); // Past both timeouts
     const lastList = (await pi.callTool("job_list", {})).text;
-    assert.match(lastList, /^Job 9 \(exited 0, \d+s\): /mu);
-    assert.match(lastList, /^Job 10 \(exited 0, \d+s\): /mu);
+    assert.ok(lastList.includes("\n| 9 | Exit before the timeout | exited 0 |"), lastList);
+    assert.ok(lastList.includes("\n| 10 | Leave a process behind | exited 0 |"), lastList);
     assertGone(earlyJob.pid);
     assertGone(leaver.pid);
 
@@ -252,7 +253,7 @@ test(
       [8, "timed out"],
     ];
     for (const [id, status] of endStatuses) {
-      assert.match(lastList, new RegExp(`^Job ${id} \\(${status}, \\d+s\\): `, "mu"));
+      assert.match(lastList, new RegExp(`^\\| ${id} \\| .+ \\| ${status} \\|$`, "mu"));
     }
     // One end message for each job but those whose end job_stop showed.
     const endMessages = pi.events.filter(

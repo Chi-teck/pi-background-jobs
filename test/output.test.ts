@@ -1,10 +1,10 @@
 /*
  * Checks how the end message and job_view show a job's output: its last lines, cleaned, with the output file's
- * line count and size; for running and ended jobs, and for an output file that is gone or cannot be read.
+ * line count and size; for running and ended jobs, and for an output file that is gone.
  */
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { maskDuration, startPi, toOutputPath, waitUntil } from "./helper.ts";
@@ -101,8 +101,6 @@ test(
       ].join("\n"),
     );
     assert.deepEqual(await pi.callTool("job_view", { id: 1 }), view);
-    const listText = (await pi.callTool("job_list", {})).text;
-    assert.ok(listText.includes(`Output file: ${path} (${formatSize(statSync(path).size)})`));
 
     // 605 bytes: the end message shows them all, job_view only the last line, which has no newline but counts.
     const twoCommand = "printf '%600s\\n' '' | tr ' ' x; printf done";
@@ -191,8 +189,6 @@ test(
       "second",
     ];
     assert.equal(await view(1), [formatStepsFields("running"), ...wholeOutput].join("\n"));
-    const listText = (await pi.callTool("job_list", {})).text;
-    assert.ok(listText.includes(`Output file: ${path} (21B)`));
     touch("stop");
     const message = await pi.waitForEnd(1);
     assert.equal(message.details.status, "exited 0");
@@ -247,13 +243,6 @@ test(
     const [viewStart, viewReason] = (await view(3)).split(READ_ERROR_PREFIX);
     assert.equal(viewStart, lostView);
     assert.match(viewReason ?? "", /^ENOENT/u);
-    const lostList = (await pi.callTool("job_list", {})).text;
-    assert.ok(lostList.includes(`Output file: ${lostPath} (deleted)`));
-    // The user makes the output folder unsearchable: job_list still lists the jobs.
-    chmodSync(dirname(lostPath), 0o600);
-    const list = await pi.callTool("job_list", {});
-    chmodSync(dirname(lostPath), 0o700);
-    assert.ok(list.text.includes(`Output file: ${lostPath} (unreadable: EACCES)`), list.text);
     // pi still answers.
     const helloEvents = await pi.prompt("hello");
     const reply = helloEvents.find(
