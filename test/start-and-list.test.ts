@@ -130,9 +130,13 @@ test(
       assert.ok(bytes < 1024);
       return `${bytes}B`;
     };
-    const formatBlock = (id: number, status: string, label: string, command: string): string =>
-      `Job ${id} (${status}, Ns): ${label}\nCommand: ${command}\n` +
-      `Output file: ${paths[id - 1]} (${formatFileSize(paths[id - 1])})`;
+    const formatBlock = (id: number, status: string, label: string, command: string): string => {
+      const file = paths[id - 1] ?? assert.fail(`no output file for job ${id}`);
+      return (
+        `Job ${id} (${status}, Ns): ${label}\nCommand: ${command}\n` +
+        `Output file: ${file} (${formatFileSize(file)})`
+      );
+    };
     assert.equal(
       endedList.replace(/, \d+s\): /gu, ", Ns): "),
       [

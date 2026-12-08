@@ -269,10 +269,10 @@ test(
     const lostContent = maskDuration(lostMessage.content);
     const [messageStart, messageReason] = lostContent.split(READ_ERROR_PREFIX);
     assert.equal(messageStart, `Background job 3 ended.\n${lostView}`);
-    assert.match(messageReason, /^ENOENT/u);
+    assert.match(messageReason ?? "", /^ENOENT/u);
     const [viewStart, viewReason] = (await view(3)).split(READ_ERROR_PREFIX);
     assert.equal(viewStart, lostView);
-    assert.match(viewReason, /^ENOENT/u);
+    assert.match(viewReason ?? "", /^ENOENT/u);
     const lostList = (await pi.callTool("job_list", {})).text;
     assert.ok(lostList.includes(`Output file: ${lostPath} (deleted)`));
     // The user makes the output folder unsearchable: job_list still lists the jobs.

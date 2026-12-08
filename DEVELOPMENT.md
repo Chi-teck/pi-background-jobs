@@ -12,6 +12,11 @@ same tests with Bun's test runner. The tests start jobs and signal their process
 `bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent npm test` runs them in a PID namespace of their
 own.
 
+CI (`.github/workflows/ci.yml`) runs the type check and the tests on every push and pull request, with Pi's npm build
+under Node, in bubblewrap. It runs them twice: with the Pi version `package.json` pins, which must pass, and with the
+latest published Pi. A failure with the latest Pi shows in the run but does not fail it: it is an early warning that a
+new Pi changed an API the extension uses.
+
 ## Trying the extension in a sandbox
 
 `sandbox/pi.sh` starts Pi with this extension in a sandbox, apart from your own Pi, its settings and your files. It

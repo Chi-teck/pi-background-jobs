@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "module": "nodenext",
     "allowImportingTsExtensions": true,

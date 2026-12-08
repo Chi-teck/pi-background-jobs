@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check with ${{ matrix.pi }} pi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The latest pi is an early warning that a new pi changed an API the extension uses: its failure shows in the
+    # run but does not fail it.
+    continue-on-error: ${{ matrix.pi == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pi: [pinned, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Install the latest pi
+        if: matrix.pi == 'latest'
+        run: >-
+          npm install --no-save --ignore-scripts
+          @earendil-works/pi-coding-agent@latest @earendil-works/pi-ai@latest @earendil-works/pi-tui@latest
+      - name: Show pi's version
+        run: node_modules/.bin/pi --version
+      - name: Type-check
+        run: npm run check
+      - name: Install bubblewrap
+        # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs. Bubblewrap comes from the Ubuntu
+        # mirror alone, so a third-party repository of the runner that is down cannot fail the run.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get -o Dir::Etc::sourceparts=- update
+          sudo apt-get -o Dir::Etc::sourceparts=- install -y bubblewrap
+      - name: Test
+        # pi's npm build under Node, in a PID namespace of its own, as DEVELOPMENT.md describes.
+        env:
+          PI_BIN: ${{ github.workspace }}/node_modules/.bin/pi
+        run: bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent npm test
