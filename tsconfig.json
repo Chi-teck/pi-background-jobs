@@ -3,8 +3,9 @@
     "strict": true,
     "noEmit": true,
     "module": "nodenext",
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["background-jobs.ts"]
+  "include": ["background-jobs.ts", "test", "sandbox"]
 }

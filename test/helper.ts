@@ -1,118 +1,234 @@
-// Starts pi in RPC mode with the extension and the fake model of fake-model.ts, in a temporary folder of its
-// own, and collects the JSON records pi writes to stdout.
+/*
+ * Starts pi in RPC mode with the extension and the fake model of fake-model.ts, in a temporary folder of its
+ * own, and collects the JSON records pi writes to stdout.
+ */
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
+/**
+ * A JSON record pi writes to stdout: an event, or the response to a command.
+ */
+// pi's records have many shapes and the tests read them deeply: typing each would cost more than it catches.
 export type Event = Record<string, any>;
 
-const root = join(import.meta.dirname, "..");
+/**
+ * What a tool call returned: the result's text, and whether it is an error.
+ */
+export type CallToolResult = { text: string; isError: boolean };
 
-// Resolves once pi answers. `settings` goes to settings.json in the run's agent directory. When the test
-// ends, pi is killed if it still runs, and the run's folder is deleted. `env` adds variables pi inherits, and
-// `args` arguments pi gets.
+/**
+ * A pi that startPi started, and the means to drive it.
+ */
+export type PiProcess = {
+  /**
+   * The run's temporary folder.
+   */
+  dir: string;
+  /**
+   * The records pi has written so far, in order.
+   */
+  events: readonly Event[];
+  /**
+   * What pi has written to stderr so far.
+   */
+  readonly stderr: string;
+  /**
+   * Sends an RPC command and resolves with its response.
+   */
+  send(command: object): Promise<Event>;
+  /**
+   * Sends a prompt to the idle agent and resolves with the events until the agent has settled.
+   */
+  prompt(message: string): Promise<Event[]>;
+  /**
+   * Makes the fake model call a tool and resolves with the result.
+   */
+  callTool(name: string, args: object): Promise<CallToolResult>;
+  /**
+   * Resolves with the first matching event at index `fromIndex` or later; rejects once pi has exited, or after
+   * 15 s.
+   */
+  waitFor(match: (event: Event) => boolean, fromIndex?: number): Promise<Event>;
+  /**
+   * Resolves with job `id`'s end message once the agent has settled after it. The message starts a run of its
+   * own or joins the one in progress, and a prompt sent before that run ends would fail.
+   */
+  waitForEnd(id: number): Promise<Event>;
+  /**
+   * Closes stdin, as a quitting client does, and resolves with pi's exit code once it has exited; rejects if pi
+   * still runs after 15 s.
+   */
+  quit(): Promise<number | null>;
+};
+
+/**
+ * The project's folder: the extension pi loads.
+ */
+const ROOT_DIR = join(import.meta.dirname, "..");
+
+/**
+ * Starts pi and resolves once it answers. The `settings` option goes to settings.json in the run's agent directory,
+ * `env` adds variables pi inherits, and `args` adds arguments for pi. When the test ends, pi is killed if it still
+ * runs, and the run's folder is deleted.
+ */
 export async function startPi(
-	t: TestContext,
-	options: { settings?: object; env?: Record<string, string>; args?: string[] } = {},
-) {
-	// HOME is home/, the agent directory agent/, sessions go to sessions/, TMPDIR is tmp/ and pi runs in
-	// work/. realpath, so that the paths match what pi sees (on macOS, /var is a link).
-	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-background-jobs-test-")));
-	for (const name of ["home", "agent", "sessions", "tmp", "work"]) mkdirSync(join(dir, name));
-	if (options.settings) writeFileSync(join(dir, "agent", "settings.json"), JSON.stringify(options.settings));
-	const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1", "--no-session", ...(options.args ?? [])];
-	const child = spawn(process.env.PI_BIN || "pi", [...args, "-e", join(root, "test", "fake-model.ts"), "-e", root], {
-		cwd: join(dir, "work"),
-		env: {
-			...process.env,
-			...options.env,
-			// `npm test` puts node_modules/.bin first, which holds pi's npm build; run the pi the user runs.
-			PATH: process.env.PATH?.split(delimiter).filter((p) => !p.endsWith("/node_modules/.bin")).join(delimiter),
-			HOME: join(dir, "home"),
-			PI_CODING_AGENT_DIR: join(dir, "agent"),
-			PI_CODING_AGENT_SESSION_DIR: join(dir, "sessions"),
-			TMPDIR: join(dir, "tmp"),
-			PI_OFFLINE: "1",
-		},
-	});
-	const events: Event[] = [];
-	let stderr = "";
-	let buffer = "";
-	let exitCode: number | null | undefined; // undefined while pi runs
-	child.on("error", (error) => (stderr += `${error.message}\n`)); // such as a wrong PI_BIN
-	child.stdin.on("error", () => {}); // pi has exited; waitFor says so
-	child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
-	child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-		buffer += chunk; // split on \n only: readline would also split at a U+2028 inside a string
-		for (let i; (i = buffer.indexOf("\n")) >= 0; buffer = buffer.slice(i + 1)) events.push(JSON.parse(buffer.slice(0, i)));
-	});
-	const closed = new Promise<void>((resolve) => child.on("close", (code) => { exitCode = code; resolve(); }));
-	// Kills pi if it still runs and deletes the run's folder: when the test ends, or when the test process exits,
-	// as bun test skips t.after for a test that times out.
-	const cleanUp = () => {
-		if (exitCode === undefined) child.kill("SIGKILL");
-		rmSync(dir, { recursive: true, force: true });
-	};
-	process.once("exit", cleanUp);
-	t.after(async () => {
-		if (exitCode === undefined) child.kill("SIGKILL");
-		await closed;
-		process.off("exit", cleanUp);
-		cleanUp();
-	});
+  t: TestContext,
+  options: {
+    readonly settings?: object;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly args?: readonly string[];
+  } = {},
+): Promise<PiProcess> {
+  // HOME is `home`, the agent directory `agent`, sessions go to `sessions`, TMPDIR is `tmp` and pi runs in
+  // `work`. The folder goes through realpath, so that the paths match what pi sees (on macOS, /var is a link).
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-background-jobs-test-")));
+  for (const name of ["home", "agent", "sessions", "tmp", "work"]) {
+    mkdirSync(join(dir, name));
+  }
+  if (options.settings) {
+    writeFileSync(join(dir, "agent", "settings.json"), JSON.stringify(options.settings));
+  }
+  const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1", "--no-session"];
+  const extensions = ["-e", join(ROOT_DIR, "test", "fake-model.ts"), "-e", ROOT_DIR];
+  const piPath = process.env.PI_BIN || "pi";
+  const child = spawn(piPath, [...args, ...(options.args ?? []), ...extensions], {
+    cwd: join(dir, "work"),
+    env: {
+      ...process.env,
+      ...options.env,
+      // Under `npm test`, PATH starts with node_modules/.bin, which holds pi's npm build; run the pi the user runs.
+      PATH: process.env.PATH?.split(delimiter)
+        .filter((entry) => !entry.endsWith("/node_modules/.bin"))
+        .join(delimiter),
+      HOME: join(dir, "home"),
+      PI_CODING_AGENT_DIR: join(dir, "agent"),
+      PI_CODING_AGENT_SESSION_DIR: join(dir, "sessions"),
+      TMPDIR: join(dir, "tmp"),
+      PI_OFFLINE: "1",
+    },
+  });
+  const events: Event[] = [];
+  let stderr = "";
+  let buffer = "";
+  let exitCode: number | null | undefined; // Undefined while pi runs
+  // Such as a wrong PI_BIN.
+  child.on("error", (error) => {
+    stderr += `${error.message}\n`;
+  });
+  // pi has exited; waitFor says so.
+  child.stdin.on("error", () => {});
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    // Split on \n only: readline would also split at a U+2028 inside a string.
+    buffer += chunk;
+    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      events.push(JSON.parse(buffer.slice(0, end)));
+      buffer = buffer.slice(end + 1);
+    }
+  });
+  const closePromise = new Promise<void>((resolve) => {
+    child.on("close", (code) => {
+      exitCode = code;
+      resolve();
+    });
+  });
+  /**
+   * Kills pi if it still runs and deletes the run's folder: when the test ends, or when the test process exits,
+   * as `bun test` skips t.after for a test that times out.
+   */
+  const cleanUp = (): void => {
+    if (exitCode === undefined) {
+      child.kill("SIGKILL");
+    }
+    rmSync(dir, { recursive: true, force: true });
+  };
+  process.once("exit", cleanUp);
+  t.after(async () => {
+    if (exitCode === undefined) {
+      child.kill("SIGKILL");
+    }
+    await closePromise;
+    process.off("exit", cleanUp);
+    cleanUp();
+  });
 
-	// Resolves with the first matching event at index `from` or later; rejects once pi has exited, or after 15 s.
-	const waitFor = async (match: (event: Event) => boolean, from = 0) => {
-		for (const deadline = Date.now() + 15_000; ; await new Promise((r) => setTimeout(r, 20))) {
-			const event = events.slice(from).find(match);
-			if (event) return event;
-			if (exitCode !== undefined) throw new Error(`pi exited (${exitCode}) before the event; stderr:\n${stderr}`);
-			if (Date.now() > deadline) throw new Error(`no matching event after 15 s; stderr:\n${stderr}`);
-		}
-	};
-	let ids = 0;
-	// Sends an RPC command and resolves with its response.
-	const send = (command: object) => {
-		const id = `test-${++ids}`;
-		const from = events.length;
-		child.stdin.write(`${JSON.stringify({ ...command, id })}\n`);
-		return waitFor((e) => e.type === "response" && e.id === id, from);
-	};
-	// Sends a prompt to the idle agent and resolves with the events until the agent has settled.
-	const prompt = async (message: string) => {
-		const from = events.length;
-		const response = await send({ type: "prompt", message });
-		if (!response.success) throw new Error(`prompt failed: ${response.error}`);
-		await waitFor((e) => e.type === "agent_settled", from);
-		return events.slice(from);
-	};
-	// Makes the fake model call a tool and resolves with the result's text and isError.
-	const tool = async (name: string, args: object) => {
-		const end = (await prompt(JSON.stringify({ tool: name, args }))).find((e) => e.type === "tool_execution_end");
-		if (!end) throw new Error(`no ${name} result; stderr:\n${stderr}`);
-		return { text: end.result.content.map((block: Event) => block.text ?? "").join(""), isError: end.isError as boolean };
-	};
-	// Closes stdin, as a quitting client does, and resolves with pi's exit code once it has exited; rejects if
-	// pi still runs after 15 s.
-	const quit = async () => {
-		child.stdin.end();
-		for (const deadline = Date.now() + 15_000; exitCode === undefined; await new Promise((r) => setTimeout(r, 20))) {
-			if (Date.now() > deadline) throw new Error(`pi still running 15 s after stdin closed; stderr:\n${stderr}`);
-		}
-		return exitCode;
-	};
-	// Resolves with job `id`'s end message once the agent has settled after it. The message starts a run of its own
-	// or joins the one in progress, and a prompt sent before that run ends would fail.
-	const ended = async (id: number) => {
-		const end = await waitFor(
-			(e) => e.type === "message_end" && e.message.customType === "background-job" && e.message.details?.id === id,
-		);
-		await waitFor((e) => e.type === "agent_settled", events.indexOf(end));
-		return end.message as Event;
-	};
+  const waitFor = async (match: (event: Event) => boolean, fromIndex = 0): Promise<Event> => {
+    for (const deadlineMs = Date.now() + 15_000; ; await sleep(20)) {
+      const event = events.slice(fromIndex).find(match);
+      if (event) {
+        return event;
+      }
+      if (exitCode !== undefined) {
+        throw new Error(`pi exited (${exitCode}) before the event; stderr:\n${stderr}`);
+      }
+      if (Date.now() > deadlineMs) {
+        throw new Error(`no matching event after 15 s; stderr:\n${stderr}`);
+      }
+    }
+  };
+  let requestCount = 0;
+  const send = async (command: object): Promise<Event> => {
+    const id = `test-${++requestCount}`;
+    const fromIndex = events.length;
+    child.stdin.write(`${JSON.stringify({ ...command, id })}\n`);
+    return await waitFor((event) => event.type === "response" && event.id === id, fromIndex);
+  };
+  const prompt = async (message: string): Promise<Event[]> => {
+    const fromIndex = events.length;
+    const response = await send({ type: "prompt", message });
+    if (!response.success) {
+      throw new Error(`prompt failed: ${response.error}`);
+    }
+    await waitFor((event) => event.type === "agent_settled", fromIndex);
+    return events.slice(fromIndex);
+  };
+  const callTool = async (name: string, args: object): Promise<CallToolResult> => {
+    const runEvents = await prompt(JSON.stringify({ tool: name, args }));
+    const endEvent = runEvents.find((event) => event.type === "tool_execution_end");
+    if (!endEvent) {
+      throw new Error(`no ${name} result; stderr:\n${stderr}`);
+    }
+    const text = endEvent.result.content.map((block: Readonly<Event>) => block.text ?? "").join("");
+    return { text, isError: endEvent.isError as boolean };
+  };
+  const quit = async (): Promise<number | null> => {
+    child.stdin.end();
+    for (const deadlineMs = Date.now() + 15_000; exitCode === undefined; await sleep(20)) {
+      if (Date.now() > deadlineMs) {
+        throw new Error(`pi still running 15 s after stdin closed; stderr:\n${stderr}`);
+      }
+    }
+    return exitCode;
+  };
+  const waitForEnd = async (id: number): Promise<Event> => {
+    const endEvent = await waitFor(
+      (event) =>
+        event.type === "message_end" &&
+        event.message.customType === "background-job" &&
+        event.message.details?.id === id,
+    );
+    await waitFor((event) => event.type === "agent_settled", events.indexOf(endEvent));
+    return endEvent.message;
+  };
 
-	await send({ type: "get_state" });
-	return { dir, events, stderr: () => stderr, send, prompt, tool, waitFor, ended, quit };
+  await send({ type: "get_state" });
+  return {
+    dir,
+    events,
+    get stderr(): string {
+      return stderr;
+    },
+    send,
+    prompt,
+    callTool,
+    waitFor,
+    waitForEnd,
+    quit,
+  };
 }

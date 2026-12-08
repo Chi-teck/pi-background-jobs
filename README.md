@@ -25,10 +25,10 @@ Then start Pi, or run `/reload` in a running one. `pi remove` with the same sour
 
 ## Usage
 
-Work with the agent as usual. When a command would run until stopped, such as a dev server or a watcher, or take more
-than about a minute, such as a long build or test run, the agent starts it as a background job and carries on with
-your conversation. It reads the job's output when it needs to, and when the job ends, the agent is told
-and reacts, even while you are away.
+Work with the agent as usual. Some commands run until stopped, such as a dev server or a watcher. Others take more than
+about a minute, such as a long build or test run. The agent starts such a command as a background job and carries on
+with your conversation. It reads the job's output when it needs to, and when the job ends, the agent is told and
+reacts, even while you are away.
 
 You can also ask it yourself: to run something in the background, to show what is running or what a job printed, or to
 stop a job. There are no commands or shortcuts of your own. While the agent is busy, such a request waits until its
