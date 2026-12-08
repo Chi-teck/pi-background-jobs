@@ -8,21 +8,22 @@ import { test } from "node:test";
 import { startPi, type Event } from "./helper.ts";
 
 /**
- * job_start's prompt snippet, word for word.
+ * The lines of the job tools in the system prompt's tool list, word for word.
  */
-const SNIPPET = "Run a command as a background job (servers, watchers, long scripts and tests)";
+const TOOL_LINES = [
+  "- job_start: Run a command as a background job (servers, watchers, long scripts and tests)",
+  "- job_stop: Stop a background job",
+  "- job_list: List this session's background jobs",
+  "- job_view: Show a background job's status and the end of its output",
+];
 
 /**
- * job_start's prompt guidelines, word for word.
+ * The advice on when to start a job in job_start's description, word for word.
  */
-const GUIDELINES = [
-  "Use job_start for commands that run until stopped, such as development servers and watchers, " +
-    "or that may take more than about a minute, such as long scripts, builds and test runs. " +
-    "Use bash for shorter commands.",
-  "Never leave a process running after a bash call (a trailing `&`, `nohup`, `disown`): " +
-    "nothing tracks or stops it. Use job_start instead.",
-  "Before starting a server with job_start, check job_list for one that is already running.",
-];
+const CHOOSING =
+  "Use it instead of bash for commands that run until stopped, such as servers and watchers, " +
+  "or that may take more than about a minute; never leave a process running after a bash call " +
+  "(a trailing `&`, `nohup`, `disown`).";
 
 /**
  * The reason the bash hook gives, word for word.
@@ -35,18 +36,16 @@ const REASON =
  * The advice on waiting for a job in job_start's description, word for word.
  */
 const WAITING =
-  "You get a message when it ends. Do not sleep or poll job_view to wait for it: go on with " +
-  "other work, or end your turn if there is nothing else to do. A server never ends: to see " +
-  "that it is ready, check job_view or send it a request.";
+  "You get a message when it ends: do not sleep or poll job_view to wait for it, but go on " +
+  "with other work or end your turn. A server never ends: to see that it is ready, check " +
+  "job_view or send it a request.";
 
 /**
- * The advice on SIGKILL and on waiting in job_stop's description, word for word.
+ * The advice on waiting and on SIGKILL in job_stop's description, word for word.
  */
 const STOPPING =
-  "No other signal follows on its own. A job still running or stopping when this returns is " +
-  "either shutting down or ignoring the signal: you get a message when it ends, but a job that " +
-  "ignores the signal ends only at SIGKILL. Send SIGKILL only to a job that did not end after " +
-  "SIGTERM or SIGINT. Do not poll job_view to wait for a job.";
+  "If it is still running, you get a message when it ends. Send SIGKILL only to a job that did " +
+  "not end after SIGTERM or SIGINT.";
 
 test(
   "the system prompt points the model to job_start, and bash refuses a trailing &",
@@ -87,9 +86,8 @@ test(
     }
     const toSectionLines = (name: string): string[] => sections[name]?.split("\n") ?? [];
     const toolLines = toSectionLines("tools");
-    assert.ok(toolLines.includes(`- job_start: ${SNIPPET}`), String(sections.tools));
-    for (const guideline of GUIDELINES) {
-      assert.ok(toSectionLines("rules").includes(`- ${guideline}`), String(sections.rules));
+    for (const line of TOOL_LINES) {
+      assert.ok(toolLines.includes(line), String(sections.tools));
     }
 
     assert.equal(await pi.quit(), 0);
@@ -99,8 +97,8 @@ test(
 );
 
 test(
-  "job_start's and job_stop's descriptions tell the model how to wait for a job, " +
-    "also with a custom system prompt",
+  "job_start's and job_stop's descriptions tell the model when to start a job and how to wait " +
+    "for one, also with a custom system prompt",
   { timeout: 30_000 },
   async (t) => {
     const pi = await startPi(t, { args: ["--system-prompt", "Custom prompt."] });
@@ -110,8 +108,8 @@ test(
     const systemMessages: Event[] = data.messages.filter(
       (message: Readonly<Event>) => message.role === "system",
     );
-    // The custom prompt replaces the default one, with the tools' snippets and guidelines; the tools'
-    // descriptions still reach the model.
+    // The custom prompt replaces the default one, with the tools' snippets; the tools' descriptions
+    // still reach the model.
     const promptJson = JSON.stringify(
       systemMessages.map(({ content, sections }) => ({ content, sections })),
     );
@@ -119,6 +117,7 @@ test(
     assert.ok(isCustom, promptJson);
     const tools: Event[] = systemMessages.flatMap((message) => message.toolsAdded ?? []);
     const startDescription = tools.find((tool) => tool.name === "job_start")?.description;
+    assert.ok(startDescription?.includes(CHOOSING), startDescription);
     assert.ok(startDescription?.includes(WAITING), startDescription);
     const stopDescription = tools.find((tool) => tool.name === "job_stop")?.description;
     assert.ok(stopDescription?.includes(STOPPING), stopDescription);

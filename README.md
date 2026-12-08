@@ -49,7 +49,6 @@ instructions. Be careful with jobs whose output you do not trust.
 - Processes that detach from the job, such as daemons, `setsid` and Docker containers, are not stopped with it.
 - Some programs hold back output written to a file. Use the program's own flag, such as `grep --line-buffered`, or
   `stdbuf -oL`.
-- A custom system prompt (`--system-prompt` or `SYSTEM.md`) leaves out the guidance on when to start a job.
 - Extensions that run the agent's `bash` commands elsewhere, such as over SSH or in a sandbox, do not affect jobs: a
   job still runs on this machine.
 

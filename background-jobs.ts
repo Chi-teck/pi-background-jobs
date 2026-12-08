@@ -467,32 +467,20 @@ export default function (pi: ExtensionAPI): void {
     name: "job_start",
     label: "job_start",
     description:
-      "Start a shell command as a background job and return at once. It runs like bash, " +
-      "with stdin from /dev/null; stdout and stderr go to an output file. You get a " +
-      "message when it ends. Do not sleep or poll job_view to wait for it: go on with " +
-      "other work, or end your turn if there is nothing else to do. A server never ends: " +
-      "to see that it is ready, check job_view or send it a request. Running jobs are " +
-      "stopped when the session ends.",
-    promptSnippet:
-      "Run a command as a background job (servers, watchers, long scripts and tests)",
-    promptGuidelines: [
-      "Use job_start for commands that run until stopped, such as development servers " +
-        "and watchers, or that may take more than about a minute, such as long scripts, " +
-        "builds and test runs. Use bash for shorter commands.",
-      "Never leave a process running after a bash call (a trailing `&`, `nohup`, " +
-        "`disown`): nothing tracks or stops it. Use job_start instead.",
-      "Before starting a server with job_start, check job_list for one that is already " +
-        "running.",
-    ],
+      "Run a shell command in the background and return at once. Use it instead of bash " +
+      "for commands that run until stopped, such as servers and watchers, or that may " +
+      "take more than about a minute; never leave a process running after a bash call " +
+      "(a trailing `&`, `nohup`, `disown`). The command runs like bash, with stdin from " +
+      "/dev/null and its output in a file. You get a message when it ends: do not sleep " +
+      "or poll job_view to wait for it, but go on with other work or end your turn. A " +
+      "server never ends: to see that it is ready, check job_view or send it a request. " +
+      "Jobs stop when the session ends.",
+    promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
     parameters: Type.Object({
       command: Type.String({ description: "Shell command to run" }),
       label: Type.String({ description: "Short label for the job" }),
       timeout: Type.Optional(
-        Type.Number({
-          description:
-            "Seconds until the job is stopped (optional, no default). " +
-            "Leave it out for servers.",
-        }),
+        Type.Number({ description: "Seconds until the job is stopped. Leave it out for servers." }),
       ),
     }),
     async execute(_toolCallId, { command, label, timeout }, _signal, _onUpdate, toolCtx) {
@@ -593,16 +581,12 @@ export default function (pi: ExtensionAPI): void {
     name: "job_stop",
     label: "job_stop",
     description:
-      "Send a signal to a background job's process group, wait up to 2.5 s for the job to " +
-      "end, and return the job as job_view shows it. SIGTERM, the default, asks the job to " +
-      "shut down; SIGINT is like Ctrl+C, after which tools such as test runners report " +
-      "where they were. No other signal follows on its own. A job still running or " +
-      "stopping when this returns is either shutting down or ignoring the signal: you get " +
-      "a message when it ends, but a job that ignores the signal ends only at SIGKILL. " +
-      "Send SIGKILL only to a job that did not end after SIGTERM or SIGINT. Do not poll " +
-      "job_view to wait for a job.",
+      "Send a signal to a job's process group and wait briefly for the job to end. If it " +
+      "is still running, you get a message when it ends. Send SIGKILL only to a job that " +
+      "did not end after SIGTERM or SIGINT.",
+    promptSnippet: "Stop a background job",
     parameters: Type.Object({
-      id: Type.Number({ description: "Job ID from job_start or job_list" }),
+      id: Type.Number({ description: "Job ID" }),
       // The schema of pi-ai's StringEnum, which providers that reject anyOf accept; TypeBox types it as unknown.
       signal: Type.Optional(
         Type.Unsafe<"SIGTERM" | "SIGINT" | "SIGKILL">({
@@ -633,9 +617,8 @@ export default function (pi: ExtensionAPI): void {
   pi.registerTool({
     name: "job_list",
     label: "job_list",
-    description:
-      "List this session's background jobs, running and ended, as a table of ID, label " +
-      "and status. job_view shows a job's command, run time, output file and output.",
+    description: "List this session's background jobs, running and ended.",
+    promptSnippet: "List this session's background jobs",
     parameters: Type.Object({}),
     async execute() {
       if (!jobs.length) {
@@ -655,13 +638,12 @@ export default function (pi: ExtensionAPI): void {
     name: "job_view",
     label: "job_view",
     description:
-      "Show a background job's status, its output file with the file's line count and " +
-      "size, and the last whole lines of its output that fit in 512 bytes. For more, read " +
-      "the output file with read, whose offset can start near the end, or search it with " +
-      "grep. Works for running and ended jobs. You get a message when a job ends: do not " +
-      "call this to wait for it.",
+      "Show a job's status and the last few lines of its output. Read or grep the output " +
+      "file for more. Do not poll job_view to wait for a job: you get a message when it " +
+      "ends.",
+    promptSnippet: "Show a background job's status and the end of its output",
     parameters: Type.Object({
-      id: Type.Number({ description: "Job ID from job_start or job_list" }),
+      id: Type.Number({ description: "Job ID" }),
     }),
     async execute(_toolCallId, { id }) {
       return toToolResult(formatJob(getJob(id), 512, Infinity));
