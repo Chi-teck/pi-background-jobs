@@ -4,12 +4,9 @@ import { closeSync, fstatSync, mkdtempSync, openSync, readSync, statSync } from 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	DEFAULT_MAX_BYTES,
-	DEFAULT_MAX_LINES,
 	formatSize,
 	getShellConfig,
 	isToolCallEventType,
-	truncateTail,
 	type ExtensionAPI,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
@@ -61,28 +58,60 @@ const clean = (text: string) =>
 		.join("\n")
 		.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
 
-// Reads the end of a job's output file, at most its last `maxBytes`, then cleans it and keeps its last `maxLines`
-// lines. Returns the file's size as read and whether the start of the file was skipped. Throws when the file cannot
-// be read.
+// Reads a job's output file: its size, its number of lines, and its last whole lines that fit in `maxBytes`, at most
+// `maxLines` of them, cleaned. A last line without a newline counts too; a last line longer than `maxBytes` leaves
+// no lines to show. `cut` tells whether earlier lines were left out. Throws when the file cannot be read.
 const readOutput = (path: string, maxBytes: number, maxLines: number) => {
 	const fd = openSync(path, "r");
 	try {
-		const size = fstatSync(fd).size;
+		const size = fstatSync(fd).size; // a running job's file grows: everything below stops at this size
 		const start = Math.max(0, size - maxBytes);
 		// Reading one byte more shows whether the first line is cut: if so, it is dropped.
 		const extra = start > 0 ? 1 : 0;
-		const buffer = Buffer.alloc(size - start + extra);
-		let data = buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, start - extra));
+		const tail = Buffer.alloc(size - start + extra);
+		let data = tail.subarray(0, readSync(fd, tail, 0, tail.length, start - extra));
+		let lines = size > 0 && data[data.length - 1] !== 10 ? 1 : 0;
+		// A plain loop: indexOf is many times slower on short lines, such as the 128M lines of `yes` at the limit.
+		const buffer = Buffer.alloc(Math.min(size, 1024 * 1024));
+		for (let position = 0, n = 1; position < size && n > 0; position += n) {
+			n = readSync(fd, buffer, 0, Math.min(buffer.length, size - position), position);
+			for (let i = 0; i < n; i++) if (buffer[i] === 10) lines++;
+		}
 		if (extra) {
-			// Drop the cut first line, unless it is all there is: then keep its end, without the extra byte.
+			// Drop the cut first line, and with it the extra byte; nothing is left when it is the only line.
 			const newline = data.indexOf(10);
-			data = data.subarray(newline >= 0 && newline < data.length - 1 ? newline + 1 : 1);
+			data = data.subarray(newline >= 0 ? newline + 1 : data.length);
 		}
 		const text = clean(data.toString()).replace(/\n$/, ""); // so a cut and an uncut result end alike
-		return { size, skipped: start > 0, ...truncateTail(text, { maxLines, maxBytes }) };
+		const all = data.length ? text.split("\n") : [];
+		const shown = all.slice(-maxLines);
+		return { size, lines, shown, cut: start > 0 || shown.length < all.length };
 	} finally {
 		closeSync(fd);
 	}
+};
+
+// Shows a job one field per line, then the end of its output as readOutput reads it. Never throws: the end message
+// is sent from the child's exit callback, where a throw would crash pi.
+const formatJob = (job: Job, maxBytes: number, maxLines: number) => {
+	const fields =
+		`ID: ${job.id}\nLabel: ${job.label}\nCommand: ${job.command}\nStatus: ${job.status}\n` +
+		`Duration: ${formatDuration((job.endedAt ?? Date.now()) - job.startedAt)}\nOutput file: ${job.outputPath}`;
+	let output;
+	try {
+		output = readOutput(job.outputPath, maxBytes, maxLines);
+	} catch (error) {
+		return `${fields}\nCannot read the output file: ${error instanceof Error ? error.message : error}`;
+	}
+	const { size, lines, shown, cut } = output;
+	const text = `${fields} (${lines} ${lines === 1 ? "line" : "lines"}, ${formatSize(size)})`;
+	if (!shown.length) return text; // no output, or a last line too long to show
+	const heading = !cut
+		? "Output:"
+		: shown.length === 1
+			? "Output (last line):"
+			: `Output (last ${shown.length} lines):`;
+	return `${text}\n${heading}\n${shown.join("\n")}`;
 };
 
 const OUTPUT_LIMIT = 256 * 1024 * 1024; // as pi's exec; /tmp is often held in RAM
@@ -136,24 +165,10 @@ export default function (pi: ExtensionAPI) {
 		if (job.status === "stopped") return;
 		const { id, label, command, status, outputPath } = job;
 		const durationMs = job.endedAt - job.startedAt;
-		let output: string;
-		try {
-			const { size, skipped, truncated, outputLines, content } = readOutput(outputPath, 4096, 20);
-			const heading = skipped || truncated ? `Last ${outputLines} lines of output:` : "Output:";
-			const lines = content ? `${heading}\n${content}` : "No output.";
-			output = `Output file: ${outputPath} (${formatSize(size)})\n${lines}`;
-		} catch (error) {
-			// A throw here would crash pi: this runs in the child's exit callback.
-			const reason = error instanceof Error ? error.message : error;
-			output = `Output file: ${outputPath}\nCannot read the output file: ${reason}`;
-		}
 		pi.sendMessage<EndDetails>(
 			{
 				customType: "background-job",
-				content:
-					`Background job ${id} ended: ${status} after ${formatDuration(durationMs)}.\n` +
-					(gaveUp ? `${GAVE_UP}\n` : "") +
-					`Label: ${label}\nCommand: ${command}\n${output}`,
+				content: `Background job ${id} ended.\n${gaveUp ? `${GAVE_UP}\n` : ""}${formatJob(job, 4096, 20)}`,
 				display: true,
 				details: { id, label, command, status, exitCode: job.exitCode ?? null, durationMs, outputPath },
 			},
@@ -372,24 +387,15 @@ export default function (pi: ExtensionAPI) {
 		name: "job_view",
 		label: "job_view",
 		description:
-			"Show a background job's status and the end of its output: at most the last " +
-			`${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB, with earlier lines left in the output ` +
-			"file. Works for running and ended jobs. You get a message when a job ends: do not call this " +
-			"to wait for it.",
+			"Show a background job's status, its output file with the file's line count and size, and the " +
+			"last whole lines of its output that fit in 512 bytes. For more, read the output file with read, " +
+			"whose offset can start near the end, or search it with grep. Works for running and ended jobs. " +
+			"You get a message when a job ends: do not call this to wait for it.",
 		parameters: Type.Object({
 			id: Type.Number({ description: "Job id from job_start or job_list" }),
 		}),
 		async execute(_toolCallId, { id }) {
-			const job = jobById(id);
-			const output = readOutput(job.outputPath, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES);
-			const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-			const size = output.size > 0 ? `${formatSize(output.size)} of output` : "no output";
-			let text = `Job ${job.id} (${job.status}, ${time}): ${size}`;
-			if (output.content) text += `\n${output.content}`;
-			if (output.skipped || output.truncated) {
-				text += `\n\n[Showing the last ${output.outputLines} lines. Output file: ${job.outputPath}]`;
-			}
-			return result(text);
+			return result(formatJob(jobById(id), 512, Infinity));
 		},
 	});
 }

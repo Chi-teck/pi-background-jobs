@@ -35,7 +35,8 @@ stop a job. There are no commands or shortcuts of your own. While the agent is b
 current tool calls finish.
 
 The status line lists the running jobs. When a job ends on its own, a one-line message appears in the conversation,
-such as `Job 3 (Run unit tests) exited 1 after 2m 14s`; Ctrl+O expands it with the last lines of the job's output.
+such as `Job 3 (Run unit tests) exited 1 after 2m 14s`; Ctrl+O expands it with the job's details and the last lines
+of its output.
 
 A job runs like the agent's `bash` commands, with the same shell, working directory and environment. It gets no input,
 so a command that asks a question fails at once.

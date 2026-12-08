@@ -6,7 +6,7 @@ import { startPi } from "./helper.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pathOf = (text: string) => text.match(/Output file: (.+)/)![1]; // job_start's and job_stop's results
-const noTimes = (text: string) => text.replace(/, \d+s\)/g, ", Ns)").replace(/after \d+s\./g, "after Ns.");
+const noTimes = (text: string) => text.replace(/, \d+s\)/g, ", Ns)");
 // The pid in job_start's result, which is also the job's process group id.
 const pidOf = (text: string) => {
 	const pid = Number(text.match(/^Started job \d+ \(pid (\d+)\)/)?.[1]);
@@ -89,7 +89,8 @@ test("job_stop and timeout stop a job's process group and wait until it is gone"
 	assert.equal(details.status, "timed out");
 	assert.equal(details.exitCode, null); // the shell died of SIGTERM
 	assert.ok(details.durationMs >= 1000 && details.durationMs < 3000, `${details.durationMs} ms`);
-	assert.ok(noTimes(content).startsWith("Background job 4 ended: timed out after Ns.\nLabel: Time out\n"), content);
+	const fields = "Background job 4 ended.\nID: 4\nLabel: Time out\nCommand: sleep 600\nStatus: timed out\n";
+	assert.ok(content.startsWith(fields), content);
 	assertGone(timed.pid);
 
 	// job_stop while the timeout's stop waits for SIGKILL joins it and returns `timed out`; the message still comes.
@@ -133,7 +134,8 @@ test("a job stops at the 256 MiB output limit", { timeout: 30_000 }, async (t) =
 	const message = await pi.ended(1);
 	assert.equal(message.details.status, "output limit");
 	assert.equal(message.details.exitCode, null);
-	assert.ok(message.content.startsWith("Background job 1 ended: output limit after "), message.content);
+	const fields = `Background job 1 ended.\nID: 1\nLabel: Print without end\nCommand: ${command}\nStatus: output limit\n`;
+	assert.ok(message.content.startsWith(fields), message.content);
 	const size = statSync(pathOf(started.text)).size;
 	assert.ok(size >= 256 * 1024 * 1024 && size < 320 * 1024 * 1024, `${size} bytes`);
 	assertGone(pidOf(started.text));

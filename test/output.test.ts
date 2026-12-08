@@ -7,7 +7,10 @@ import { startPi } from "./helper.ts";
 // pi's formatSize, for the sizes these tests meet: the test process does not load pi.
 const size = (bytes: number) => (bytes < 1024 ? `${bytes}B` : `${(bytes / 1024).toFixed(1)}KB`);
 const pathOf = (text: string) => text.match(/Output file: (.+)/)![1];
-const noTimes = (text: string) => text.replace(/, \d+s\)/g, ", Ns)").replace(/after \d+s\./g, "after Ns.");
+const noTimes = (text: string) => text.replace(/^Duration: \d+s$/m, "Duration: Ns");
+// The fields that start job_view's result and follow the end message's first line, up to the output file's path.
+const fields = (id: number, label: string, command: string, status: string) =>
+	[`ID: ${id}`, `Label: ${label}`, `Command: ${command}`, `Status: ${status}`, "Duration: Ns"].join("\n");
 
 // Polls until `check` holds, so that nothing depends on timing.
 const until = async (check: () => boolean) => {
@@ -46,43 +49,58 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 		"red text",
 		"progress 100%",
 	];
+	const file = `Output file: ${path} (2502 lines, ${size(statSync(path).size)})`;
 	assert.equal(
 		noTimes(message.content),
 		[
-			"Background job 1 ended: exited 1 after Ns.",
-			"Label: Print many lines",
-			`Command: ${command}`,
-			`Output file: ${path} (${size(statSync(path).size)})`,
-			"Last 20 lines of output:",
+			"Background job 1 ended.",
+			fields(1, "Print many lines", command, "exited 1"),
+			file,
+			"Output (last 20 lines):",
 			...lastLines,
 		].join("\n"),
 	);
 	// The file stays as the job wrote it.
-	const file = readFileSync(path, "utf8");
-	assert.ok(file.includes("\x1b[1;31m") && file.includes("progress 0%\rprogress 50%\r"));
+	const raw = readFileSync(path, "utf8");
+	assert.ok(raw.includes("\x1b[1;31m") && raw.includes("progress 0%\rprogress 50%\r"));
 
-	// job_view returns the last 2000 lines, and the same text on every call.
+	// job_view returns the lines in the last 512 bytes, and the same text on every call. The last two lines take 23
+	// and 39 bytes, so the 512 bytes start right after a newline, with 45 lines of 10 bytes.
 	const view = await pi.tool("job_view", { id: 1 });
 	assert.equal(view.isError, false);
 	assert.equal(
 		noTimes(view.text),
 		[
-			`Job 1 (exited 1, Ns): ${size(statSync(path).size)} of output`,
-			...Array.from({ length: 1998 }, (_, i) => `line ${503 + i}`),
+			fields(1, "Print many lines", command, "exited 1"),
+			file,
+			"Output (last 47 lines):",
+			...Array.from({ length: 45 }, (_, i) => `line ${2456 + i}`),
 			"red text",
 			"progress 100%",
-			"",
-			`[Showing the last 2000 lines. Output file: ${path}]`,
 		].join("\n"),
 	);
 	assert.deepEqual(await pi.tool("job_view", { id: 1 }), view);
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (${size(statSync(path).size)})`));
 
-	// A last line longer than the message reads: it shows the line's end rather than nothing.
-	const long = await pi.tool("job_start", { command: "printf '%6000s\\n' '' | tr ' ' x", label: "Print a long line" });
-	const longMessage = await pi.ended(2);
-	const longEnd = `\nOutput file: ${pathOf(long.text)} (${size(6001)})\nLast 1 lines of output:\n${"x".repeat(4095)}`;
-	assert.ok(longMessage.content.endsWith(longEnd), longMessage.content);
+	// 605 bytes: the end message shows them all, job_view only the last line, which has no newline but counts.
+	const twoCommand = "printf '%600s\\n' '' | tr ' ' x; printf done";
+	const two = await pi.tool("job_start", { command: twoCommand, label: "Print a long line and a short one" });
+	const twoFields = fields(2, "Print a long line and a short one", twoCommand, "exited 0");
+	const twoFile = `Output file: ${pathOf(two.text)} (2 lines, 605B)`;
+	const twoMessage = await pi.ended(2);
+	const twoOutput = ["Output:", "x".repeat(600), "done"];
+	assert.equal(noTimes(twoMessage.content), ["Background job 2 ended.", twoFields, twoFile, ...twoOutput].join("\n"));
+	const twoView = noTimes((await pi.tool("job_view", { id: 2 })).text);
+	assert.equal(twoView, [twoFields, twoFile, "Output (last line):", "done"].join("\n"));
+
+	// A last line longer than the limit: neither shows any output, rather than the line's end.
+	const longCommand = "printf '%6000s\\n' '' | tr ' ' x";
+	const long = await pi.tool("job_start", { command: longCommand, label: "Print a long line" });
+	const longFields = fields(3, "Print a long line", longCommand, "exited 0");
+	const longFile = `Output file: ${pathOf(long.text)} (1 line, ${size(6001)})`;
+	const longMessage = await pi.ended(3);
+	assert.equal(noTimes(longMessage.content), ["Background job 3 ended.", longFields, longFile].join("\n"));
+	assert.equal(noTimes((await pi.tool("job_view", { id: 3 })).text), [longFields, longFile].join("\n"));
 
 	assert.equal(await pi.quit(), 0);
 	assert.equal(pi.stderr(), "");
@@ -100,23 +118,24 @@ test("job_view shows a running job's output as it comes; a killed job, a deleted
 	};
 
 	// A running job: each call returns the end of all it has written, the same text until it writes more.
-	const steps = await pi.tool("job_start", {
-		command: `printf 'first\\npar'; ${gate("go")}; printf 'tial\\nsecond\\n'; ${gate("stop")}`,
-		label: "Print in steps",
-	});
+	const stepsCommand = `printf 'first\\npar'; ${gate("go")}; printf 'tial\\nsecond\\n'; ${gate("stop")}`;
+	const steps = await pi.tool("job_start", { command: stepsCommand, label: "Print in steps" });
 	const path = pathOf(steps.text);
+	const stepsFields = (status: string) => fields(1, "Print in steps", stepsCommand, status);
 	await until(() => readFileSync(path, "utf8") === "first\npar");
-	assert.equal(await view(1), "Job 1 (running, Ns): 9B of output\nfirst\npar");
-	assert.equal(await view(1), "Job 1 (running, Ns): 9B of output\nfirst\npar");
+	const partial = [stepsFields("running"), `Output file: ${path} (2 lines, 9B)`, "Output:", "first", "par"].join("\n");
+	assert.equal(await view(1), partial);
+	assert.equal(await view(1), partial);
 	touch("go");
 	await until(() => readFileSync(path, "utf8").endsWith("second\n"));
-	assert.equal(await view(1), "Job 1 (running, Ns): 21B of output\nfirst\npartial\nsecond");
+	const whole = [`Output file: ${path} (3 lines, 21B)`, "Output:", "first", "partial", "second"];
+	assert.equal(await view(1), [stepsFields("running"), ...whole].join("\n"));
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${path} (21B)`));
 	touch("stop");
 	const message = await pi.ended(1);
 	assert.equal(message.details.status, "exited 0");
 	assert.equal(message.details.exitCode, 0);
-	assert.ok(message.content.endsWith(`\nOutput file: ${path} (21B)\nOutput:\nfirst\npartial\nsecond`), message.content);
+	assert.equal(noTimes(message.content), ["Background job 1 ended.", stepsFields("exited 0"), ...whole].join("\n"));
 
 	assert.deepEqual(await pi.tool("job_view", { id: 99 }), {
 		text: "No background job with id 99. job_list lists this session's jobs.",
@@ -124,27 +143,35 @@ test("job_view shows a running job's output as it comes; a killed job, a deleted
 	});
 
 	// A shell that a signal ends has no exit code.
+	// No output: nothing follows the fields.
 	const killed = await pi.tool("job_start", { command: "kill -KILL $$", label: "Kill its own shell" });
 	const killedMessage = await pi.ended(2);
 	assert.equal(killedMessage.details.status, "exited SIGKILL");
 	assert.equal(killedMessage.details.exitCode, null);
-	assert.ok(killedMessage.content.startsWith("Background job 2 ended: exited SIGKILL after "), killedMessage.content);
-	assert.ok(killedMessage.content.endsWith(`\nOutput file: ${pathOf(killed.text)} (0B)\nNo output.`), killedMessage.content);
-	assert.equal(await view(2), "Job 2 (exited SIGKILL, Ns): no output");
+	const killedView = [
+		fields(2, "Kill its own shell", "kill -KILL $$", "exited SIGKILL"),
+		`Output file: ${pathOf(killed.text)} (0 lines, 0B)`,
+	].join("\n");
+	assert.equal(noTimes(killedMessage.content), `Background job 2 ended.\n${killedView}`);
+	assert.equal(await view(2), killedView);
 
 	// The user deletes the output file before the job ends.
-	const lost = await pi.tool("job_start", { command: `echo hello; ${gate("done")}`, label: "Lose its output file" });
+	// Both still show the fields, with no line count or size, then the read error.
+	const lostCommand = `echo hello; ${gate("done")}`;
+	const lost = await pi.tool("job_start", { command: lostCommand, label: "Lose its output file" });
 	const lostPath = pathOf(lost.text);
 	await until(() => readFileSync(lostPath, "utf8") === "hello\n");
 	rmSync(lostPath);
 	touch("done");
 	const lostMessage = await pi.ended(3);
 	assert.equal(lostMessage.details.status, "exited 0");
-	assert.ok(lostMessage.content.includes(`\nOutput file: ${lostPath}\n`), lostMessage.content);
-	assert.match(lostMessage.content, /\nCannot read the output file: .*ENOENT/);
-	const unreadable = await pi.tool("job_view", { id: 3 });
-	assert.equal(unreadable.isError, true);
-	assert.match(unreadable.text, /ENOENT/);
+	const lostView = [fields(3, "Lose its output file", lostCommand, "exited 0"), `Output file: ${lostPath}`].join("\n");
+	const [messageStart, messageReason] = noTimes(lostMessage.content).split("\nCannot read the output file: ");
+	assert.equal(messageStart, `Background job 3 ended.\n${lostView}`);
+	assert.match(messageReason, /^ENOENT/);
+	const [viewStart, viewReason] = (await view(3)).split("\nCannot read the output file: ");
+	assert.equal(viewStart, lostView);
+	assert.match(viewReason, /^ENOENT/);
 	assert.ok((await pi.tool("job_list", {})).text.includes(`Output file: ${lostPath} (deleted)`));
 	// The user makes the output folder unsearchable: job_list still lists the jobs.
 	chmodSync(dirname(lostPath), 0o600);
