@@ -43,6 +43,7 @@ test("a job's end message and job_view show the end of its output, cleaned", { t
 		status: "exited 1",
 		exitCode: 1,
 		outputPath: path,
+		signalled: false,
 	});
 	const lastLines = [
 		...Array.from({ length: 18 }, (_, i) => `line ${2483 + i}`),

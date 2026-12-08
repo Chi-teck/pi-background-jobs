@@ -5,7 +5,7 @@ background jobs. A job does not block the agent: while it runs, the agent keeps 
 and it is told when the job ends.
 
 It gives the agent four tools, `job_start`, `job_list`, `job_view` and `job_stop`, sends the agent a message when a
-job ends on its own, shows the running jobs in Pi's status line, and blocks the agent's `bash` commands that end in
+job ends, shows the running jobs in Pi's status line, and blocks the agent's `bash` commands that end in
 `&`. It is one TypeScript file, with no dependencies and no settings.
 
 ## Install
@@ -27,14 +27,14 @@ Then start Pi, or run `/reload` in a running one. `pi remove` with the same sour
 
 Work with the agent as usual. When a command would run until stopped, such as a dev server or a watcher, or take more
 than about a minute, such as a long build or test run, the agent starts it as a background job and carries on with
-your conversation. It reads the job's output when it needs to, and when the job ends on its own, the agent is told
+your conversation. It reads the job's output when it needs to, and when the job ends, the agent is told
 and reacts, even while you are away.
 
 You can also ask it yourself: to run something in the background, to show what is running or what a job printed, or to
 stop a job. There are no commands or shortcuts of your own. While the agent is busy, such a request waits until its
 current tool calls finish.
 
-The status line lists the running jobs. When a job ends on its own, a one-line message appears in the conversation,
+The status line lists the running jobs. When a job ends, a one-line message appears in the conversation,
 such as `Job 3 (Run unit tests) exited 1 after 2m 14s`; Ctrl+O expands it with the job's details and the last lines
 of its output.
 
@@ -60,9 +60,15 @@ Each job writes to `$TMPDIR/pi-jobs-XXXXXX/<id>.output` (`/tmp` when `TMPDIR` is
 - Jobs stop when the session ends, for every reason: quitting, `/reload`, and switching sessions with `/new`,
   `/resume`, `/fork`, `/clone` or `/import`. A dev server has to be started again after `/reload`. A command that
   should outlive Pi belongs in `tmux` or `systemd-run --user`.
-- A job that ignores SIGTERM gets SIGKILL 5 seconds later, so quitting, `/reload` or switching sessions can
-  take up to about 7 seconds, and so can Esc while the agent runs `job_stop`. Quitting or switching sessions during a
-  `job_stop` first waits for that stop.
+- `job_stop` sends one signal to the job's process group: SIGTERM, or SIGINT or SIGKILL if the agent chooses. It
+  waits up to 2.5 seconds for the job to end and shows the job as `job_view` does, so Esc while the agent runs it can
+  take up to 2.5 seconds. The extension then sends the job nothing more, also when its command exits: a job still
+  running gets the usual end message when it ends, and the agent decides whether to wait for it or send SIGKILL. A
+  job whose command has exited while some of its processes still run shows as `stopping`, such as
+  `stopping (exited SIGTERM)` when the shell has died but the server it ran is still shutting down.
+- When the extension stops a job itself, at session end, at the job's timeout or output limit, or to stop what its
+  command left behind when `job_stop` sent no signal, a job that ignores SIGTERM gets SIGKILL 5 seconds later. So
+  quitting, `/reload` or switching sessions can take up to about 7 seconds.
 - If the terminal is closed, Pi crashes, or Pi gets a second SIGTERM while it shuts down, jobs are killed
   with SIGKILL at once, without the 5 seconds they otherwise get to exit after SIGTERM.
 - If Pi is killed with SIGKILL or SIGINT (Ctrl+C in `pi -p` or RPC mode), jobs keep running. In print mode

@@ -23,8 +23,8 @@ const TRAP = "trap '' TERM; echo ready; sleep 600"; // ignores SIGTERM; prints "
 
 test("session end stops every job: a new session, then quitting", { timeout: 60_000 }, async (t) => {
 	const pi = await startPi(t);
-	const start = async (label: string) => {
-		const { text, isError } = await pi.tool("job_start", { command: TRAP, label });
+	const start = async (label: string, command = TRAP) => {
+		const { text, isError } = await pi.tool("job_start", { command, label });
 		assert.equal(isError, false, text);
 		const path = pathOf(text);
 		await until(() => readFileSync(path, "utf8") === "ready\n");
@@ -41,8 +41,11 @@ test("session end stops every job: a new session, then quitting", { timeout: 60_
 	assertGone(first);
 	assert.deepEqual(await pi.tool("job_list", {}), { text: "No background jobs.", isError: false });
 
-	// Quitting waits for it too.
-	const second = await start("Ignore SIGTERM too");
+	// Quitting waits for it too, also for a job that job_stop left stopping: its shell has exited, and the process
+	// the shell ran ignores SIGTERM.
+	const second = await start("Ignore SIGTERM behind a shell", `bash -c "${TRAP}"; echo never`);
+	const stopped = await pi.tool("job_stop", { id: 1 });
+	assert.match(stopped.text, /^Status: stopping \(exited SIGTERM\)$/m);
 	from = Date.now();
 	assert.equal(await pi.quit(), 0);
 	ms = Date.now() - from;

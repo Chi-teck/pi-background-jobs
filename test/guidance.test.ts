@@ -17,9 +17,15 @@ const REASON =
 	"a command that keeps running, or remove the & to run it in the foreground.";
 // The advice on waiting for a job in job_start's description, word for word.
 const WAITING =
-	"You get a message when it ends on its own. Do not sleep or poll job_view to wait for it: go on with other " +
+	"You get a message when it ends. Do not sleep or poll job_view to wait for it: go on with other " +
 	"work, or end your turn if there is nothing else to do. A server never ends: to see that it is ready, check " +
 	"job_view or send it a request.";
+// The advice on SIGKILL and on waiting in job_stop's description, word for word.
+const STOPPING =
+	"No other signal follows on its own. A job still running or stopping when this returns is either shutting " +
+	"down or ignoring the signal: you get a message when it ends, but a job that ignores the signal ends only at " +
+	"SIGKILL. Send SIGKILL only to a job that did not end after SIGTERM or SIGINT. Do not poll job_view to wait " +
+	"for a job.";
 
 test("the system prompt points the model to job_start, and bash refuses a trailing &", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t);
@@ -57,7 +63,7 @@ test("the system prompt points the model to job_start, and bash refuses a traili
 	assert.deepEqual(pi.events.filter((e) => e.type === "extension_error"), []);
 });
 
-test("job_start's description tells the model how to wait for a job, also with a custom system prompt", { timeout: 30_000 }, async (t) => {
+test("job_start's and job_stop's descriptions tell the model how to wait for a job, also with a custom system prompt", { timeout: 30_000 }, async (t) => {
 	const pi = await startPi(t, { args: ["--system-prompt", "Custom prompt."] });
 	await pi.prompt("hello"); // pi declares the system prompt and the tools at the first run
 
@@ -70,6 +76,8 @@ test("job_start's description tells the model how to wait for a job, also with a
 	const tools: Event[] = system.flatMap((message) => message.toolsAdded ?? []);
 	const description = tools.find((tool) => tool.name === "job_start")?.description;
 	assert.ok(description?.includes(WAITING), description);
+	const stopDescription = tools.find((tool) => tool.name === "job_stop")?.description;
+	assert.ok(stopDescription?.includes(STOPPING), stopDescription);
 
 	assert.equal(await pi.quit(), 0);
 	assert.equal(pi.stderr(), "");

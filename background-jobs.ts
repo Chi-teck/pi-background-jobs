@@ -25,8 +25,12 @@ type Job = {
 	exitCode?: number | null; // the shell's exit code; null when a signal ended it
 	timeoutTimer?: NodeJS.Timeout; // stops the job at its timeout
 	sizeTimer?: NodeJS.Timeout; // checks the output file's size every 250 ms
-	stopping?: Promise<boolean>; // the job's one stop, shared by every request; true if it gave up
+	stopping?: Promise<void>; // the job's one stop, shared by every request
+	killAt?: number; // when the stop sends SIGKILL; unset while it only waits for the group to go
+	signalled: boolean; // job_stop sent the job a signal: when its shell exits, the extension sends nothing more
 	gone?: boolean; // the group was seen gone, or counted as gone when a stop gave up: never signal it again
+	gaveUp?: boolean; // the stop gave up: the group was still there 2 s after SIGKILL
+	waiters: number; // job_stop calls waiting for the job to end: while one waits, the end sends no message
 };
 
 // The `details` of the end message. pi stores it in the session, so a later version must still read it.
@@ -38,6 +42,7 @@ type EndDetails = {
 	exitCode: number | null;
 	durationMs: number;
 	outputPath: string;
+	signalled?: boolean; // job_stop sent the job a signal; missing in sessions from before it
 };
 
 const result = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined });
@@ -91,11 +96,19 @@ const readOutput = (path: string, maxBytes: number, maxLines: number) => {
 	}
 };
 
+// A job's status as the tools show it: `stopping (exited SIGTERM)` while some of its processes are still running
+// after the event that ended it.
+const formatStatus = (job: Job) => (job.endedAt || job.status === "running" ? job.status : `stopping (${job.status})`);
+
+const GAVE_UP =
+	"Some of the job's processes may still be running: its process group was still there 2 s after SIGKILL.";
+
 // Shows a job one field per line, then the end of its output as readOutput reads it. Never throws: the end message
 // is sent from the child's exit callback, where a throw would crash pi.
 const formatJob = (job: Job, maxBytes: number, maxLines: number) => {
 	const fields =
-		`ID: ${job.id}\nLabel: ${job.label}\nCommand: ${job.command}\nStatus: ${job.status}\n` +
+		(job.gaveUp ? `${GAVE_UP}\n` : "") +
+		`ID: ${job.id}\nLabel: ${job.label}\nCommand: ${job.command}\nStatus: ${formatStatus(job)}\n` +
 		`Duration: ${formatDuration((job.endedAt ?? Date.now()) - job.startedAt)}\nOutput file: ${job.outputPath}`;
 	let output;
 	try {
@@ -115,8 +128,6 @@ const formatJob = (job: Job, maxBytes: number, maxLines: number) => {
 };
 
 const OUTPUT_LIMIT = 256 * 1024 * 1024; // as pi's exec; /tmp is often held in RAM
-const GAVE_UP =
-	"Some of the job's processes may still be running: its process group was still there 2 s after SIGKILL.";
 
 // Sends a signal to a job's process group: every signal the extension sends goes through here. Returns whether the
 // group is still there. Never throws, as a throw in a timer or an exit callback would crash pi.
@@ -153,43 +164,57 @@ export default function (pi: ExtensionAPI) {
 		return job;
 	};
 
-	// Runs once per job, when its stop is over: then tells the agent, unless the session is ending or the agent
-	// stopped the job itself.
-	const finish = (job: Job, gaveUp: boolean) => {
+	// Runs once per job, when its stop is over: then tells the agent, unless the session is ending or a job_stop
+	// waiting for the job shows its end.
+	const finish = (job: Job) => {
 		if (job.endedAt) return;
 		job.endedAt = Date.now();
 		clearTimeout(job.timeoutTimer);
 		clearInterval(job.sizeTimer);
 		if (closing) return;
 		updateStatus();
-		if (job.status === "stopped") return;
+		if (job.waiters) return;
 		const { id, label, command, status, outputPath } = job;
 		const durationMs = job.endedAt - job.startedAt;
 		pi.sendMessage<EndDetails>(
 			{
 				customType: "background-job",
-				content: `Background job ${id} ended.\n${gaveUp ? `${GAVE_UP}\n` : ""}${formatJob(job, 4096, 20)}`,
+				content: `Background job ${id} ended.\n${formatJob(job, 4096, 20)}`,
 				display: true,
-				details: { id, label, command, status, exitCode: job.exitCode ?? null, durationMs, outputPath },
+				details: {
+					id,
+					label,
+					command,
+					status,
+					exitCode: job.exitCode ?? null,
+					durationMs,
+					outputPath,
+					signalled: job.signalled,
+				},
 			},
 			{ deliverAs: "steer", triggerTurn: true },
 		);
 	};
 
 	// Sets the job's status if it is still running, then stops its process group: SIGTERM, then SIGKILL after 5 s,
-	// sent again at each check for 2 s more, as macOS signals a group's members one by one. A later request joins the
-	// stop in progress. Runs the finish step at the end, and resolves with whether the stop gave up.
-	const stop = (job: Job, status?: string) => {
+	// sent again at each check for 2 s more, as macOS signals a group's members one by one. With `waitOnly`, it sends
+	// nothing and waits until the group is gone. A later request joins the stop in progress; one without `waitOnly`
+	// starts the SIGTERM if no request has. Runs the finish step at the end.
+	const stop = (job: Job, status?: string, waitOnly = false) => {
 		if (status && job.status === "running") job.status = status; // the first event sets the status
+		if (!waitOnly && job.killAt === undefined) {
+			job.killAt = Date.now() + 5000;
+			kill(job, "SIGTERM");
+		}
 		return (job.stopping ??= (async () => {
-			let alive = kill(job, "SIGTERM");
-			for (let ms = 100; alive && ms <= 7000; ms += 100) {
+			const isKillTime = (afterMs: number) => job.killAt !== undefined && Date.now() >= job.killAt + afterMs;
+			let alive = kill(job, 0);
+			while (alive && !isKillTime(2000)) {
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				alive = kill(job, ms < 5000 ? 0 : "SIGKILL");
+				alive = kill(job, isKillTime(0) ? "SIGKILL" : 0);
 			}
-			if (alive) job.gone = true; // gave up: nothing signals the group again
-			finish(job, alive);
-			return alive;
+			if (alive) job.gone = job.gaveUp = true; // gave up: nothing signals the group again
+			finish(job);
 		})());
 	};
 
@@ -201,8 +226,10 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerMessageRenderer<EndDetails>("background-job", (message, { expanded, outputPad, keyText }, theme) => {
 		if (!message.details) return undefined; // pi falls back to its default box
-		const { id, label, status, durationMs } = message.details;
-		const color = status === "exited 0" ? "success" : status.startsWith("exited ") ? "error" : "warning";
+		const { id, label, status, durationMs, signalled } = message.details;
+		// A job that ends of the signal job_stop sent it is no error.
+		const color =
+			status === "exited 0" ? "success" : status.startsWith("exited ") && !signalled ? "error" : "warning";
 		const line = theme.fg(color, `Job ${id} (${label}) ${status} after ${formatDuration(durationMs)}`);
 		const hint = theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
 		return new Text(line + (expanded ? `\n${message.content}` : hint), outputPad, 0);
@@ -243,7 +270,7 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Start a shell command as a background job and return at once. It runs like bash, with " +
 			"stdin from /dev/null; stdout and stderr go to an output file. You get a message when it " +
-			"ends on its own. Do not sleep or poll job_view to wait for it: go on with other work, or " +
+			"ends. Do not sleep or poll job_view to wait for it: go on with other work, or " +
 			"end your turn if there is nothing else to do. A server never ends: to see that it is " +
 			"ready, check job_view or send it a request. Running jobs are stopped when the session ends.",
 		promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
@@ -316,11 +343,15 @@ export default function (pi: ExtensionAPI) {
 				outputPath,
 				status: "running",
 				startedAt: Date.now(),
+				signalled: false,
+				waiters: 0,
 			};
 			jobs.push(job);
 			child.once("exit", (code, signal) => {
 				job.exitCode = code;
-				void stop(job, `exited ${code ?? signal}`); // stops what the command left in its group, then finishes
+				// Stops what the command left in its group, then finishes. After job_stop's signal, only waits: the
+				// agent decides whether to send another.
+				void stop(job, `exited ${code ?? signal}`, job.signalled);
 			});
 			if (timeout !== undefined) job.timeoutTimer = setTimeout(() => void stop(job, "timed out"), timeout * 1000);
 			job.sizeTimer = setInterval(() => {
@@ -340,18 +371,37 @@ export default function (pi: ExtensionAPI) {
 		name: "job_stop",
 		label: "job_stop",
 		description:
-			"Stop a background job and wait until its processes are gone: SIGTERM to its process " +
-			"group, then SIGKILL after 5 s. Returns the job's final status.",
+			"Send a signal to a background job's process group, wait up to 2.5 s for the job to end, and " +
+			"return the job as job_view shows it. SIGTERM, the default, asks the job to shut down; SIGINT " +
+			"is like Ctrl+C, after which tools such as test runners report where they were. No other signal " +
+			"follows on its own. A job still running or stopping when this returns is either shutting down " +
+			"or ignoring the signal: you get a message when it ends, but a job that ignores the signal ends " +
+			"only at SIGKILL. Send SIGKILL only to a job that did not end after SIGTERM or SIGINT. Do not " +
+			"poll job_view to wait for a job.",
 		parameters: Type.Object({
 			id: Type.Number({ description: "Job id from job_start or job_list" }),
+			// The schema of pi-ai's StringEnum, which providers that reject anyOf accept; TypeBox types it as unknown.
+			signal: Type.Optional(
+				Type.Unsafe<"SIGTERM" | "SIGINT" | "SIGKILL">({
+					type: "string",
+					enum: ["SIGTERM", "SIGINT", "SIGKILL"],
+					description: "Signal to send (default SIGTERM)",
+				}),
+			),
 		}),
-		// Ignores the abort signal: after Esc the stop goes on, and pi waits for it.
-		async execute(_toolCallId, { id }) {
+		// Ignores the abort signal: after Esc, pi still waits for the result, at most 2.5 s.
+		async execute(_toolCallId, { id, signal = "SIGTERM" }) {
 			const job = jobById(id);
-			const gaveUp = await stop(job, "stopped"); // or joins the stop in progress; at once for an ended job
-			const time = formatDuration((job.endedAt ?? Date.now()) - job.startedAt);
-			const text = `Job ${job.id} (${job.status}, ${time}): ${job.label}\nOutput file: ${job.outputPath}`;
-			return result(gaveUp ? `${text}\n${GAVE_UP}` : text);
+			if (!job.endedAt) {
+				kill(job, signal);
+				job.signalled = true;
+				job.waiters++;
+				for (let ms = 0; !job.endedAt && ms < 2500; ms += 500) {
+					await new Promise((resolve) => setTimeout(resolve, 500));
+				}
+				job.waiters--; // no await follows: an end from here on sends its message
+			}
+			return result(formatJob(job, 512, Infinity));
 		},
 	});
 
@@ -374,7 +424,7 @@ export default function (pi: ExtensionAPI) {
 					size = `unreadable: ${(error as NodeJS.ErrnoException).code}`; // such as EACCES; list the rest
 				}
 				return (
-					`Job ${job.id} (${job.status}, ${time}): ${job.label}\n` +
+					`Job ${job.id} (${formatStatus(job)}, ${time}): ${job.label}\n` +
 					`Command: ${job.command}\n` +
 					`Output file: ${job.outputPath} (${size})`
 				);
