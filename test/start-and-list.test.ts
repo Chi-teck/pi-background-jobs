@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { startPi, type CallToolResult, type Event } from "./helper.ts";
+import { startPi, toOutputPath, type CallToolResult, type Event } from "./helper.ts";
 
 /**
  * Whether `event` sets the extension's status line.
@@ -24,15 +24,6 @@ const isJobsStatus = (event: Readonly<Event>): boolean =>
  */
 const isCleared = (event: Readonly<Event>): boolean =>
   isJobsStatus(event) && event.statusText === undefined;
-
-/**
- * The path in the `Output file:` line of a tool's text.
- */
-const toOutputPath = (text: string): string => {
-  const path = /Output file: (.+)/u.exec(text)?.[1];
-  assert.ok(path, text);
-  return path;
-};
 
 test(
   "job_start runs a command as pi's bash does, and job_list lists the jobs",

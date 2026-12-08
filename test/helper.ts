@@ -1,7 +1,9 @@
 /*
  * Starts pi in RPC mode with the extension and the fake model of fake-model.ts, in a temporary folder of its
- * own, and collects the JSON records pi writes to stdout.
+ * own, and collects the JSON records pi writes to stdout. Also holds the small helpers several test files use:
+ * reading a tool's text, waiting for a condition and checking a job's process group.
  */
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -232,3 +234,55 @@ export async function startPi(
     quit,
   };
 }
+
+/**
+ * A command that ignores SIGTERM; it prints "ready" once the trap is set.
+ */
+export const TRAP = "trap '' TERM; echo ready; sleep 600";
+
+/**
+ * The path in the `Output file:` line of a tool's text.
+ */
+export const toOutputPath = (text: string): string => {
+  const path = /Output file: (.+)/u.exec(text)?.[1];
+  assert.ok(path, text);
+  return path;
+};
+
+/**
+ * The PID in job_start's result, which is also the job's process group ID.
+ */
+export const toPid = (text: string): number => {
+  const pid = Number(/^Started job \d+ \(PID (\d+)\)/u.exec(text)?.[1]);
+  assert.ok(pid > 1, text);
+  return pid;
+};
+
+/**
+ * Replaces the duration in `text` with `Duration: Ns`, so that the text does not depend on timing.
+ */
+export const maskDuration = (text: string): string =>
+  text.replace(/^Duration: \d+s$/mu, "Duration: Ns");
+
+/**
+ * Polls until `check` holds, so that nothing depends on timing. Rejects after 10 s.
+ */
+export const waitUntil = async (check: () => boolean | Promise<boolean>): Promise<void> => {
+  for (const deadlineMs = Date.now() + 10_000; !(await check()); await sleep(20)) {
+    if (Date.now() > deadlineMs) {
+      throw new Error("the condition did not hold after 10 s");
+    }
+  }
+};
+
+/**
+ * Asserts that the process group `pid` is gone. Signal 0 tells whether it is still there, without signalling it.
+ */
+export const assertGone = (pid: number): void => {
+  assert.throws(
+    () => {
+      process.kill(-pid, 0);
+    },
+    { code: "ESRCH" },
+  );
+};

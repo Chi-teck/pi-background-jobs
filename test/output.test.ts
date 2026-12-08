@@ -6,9 +6,8 @@ import assert from "node:assert/strict";
 import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
-import { startPi } from "./helper.ts";
+import { maskDuration, startPi, toOutputPath, waitUntil } from "./helper.ts";
 
 /**
  * The text between a job's fields and the reason its output file cannot be read.
@@ -22,20 +21,6 @@ const formatSize = (bytes: number): string =>
   bytes < 1024 ? `${bytes}B` : `${(bytes / 1024).toFixed(1)}KB`;
 
 /**
- * The path in the `Output file:` line of a tool's text.
- */
-const toOutputPath = (text: string): string => {
-  const path = /Output file: (.+)/u.exec(text)?.[1];
-  assert.ok(path, text);
-  return path;
-};
-
-/**
- * Replaces the duration in `text` with `Duration: Ns`, so that the text does not depend on timing.
- */
-const maskDuration = (text: string): string => text.replace(/^Duration: \d+s$/mu, "Duration: Ns");
-
-/**
  * The fields that start job_view's result and follow the end message's first line, up to the output file's path.
  */
 const formatFields = (id: number, label: string, command: string, status: string): string =>
@@ -46,17 +31,6 @@ const formatFields = (id: number, label: string, command: string, status: string
     `Status: ${status}`,
     "Duration: Ns",
   ].join("\n");
-
-/**
- * Polls until `check` holds, so that nothing depends on timing. Rejects after 10 s.
- */
-const waitUntil = async (check: () => boolean): Promise<void> => {
-  for (const deadlineMs = Date.now() + 10_000; !check(); await sleep(20)) {
-    if (Date.now() > deadlineMs) {
-      throw new Error("the condition did not hold after 10 s");
-    }
-  }
-};
 
 test(
   "a job's end message and job_view show the end of its output, cleaned",

@@ -8,7 +8,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { startPi } from "./helper.ts";
+import {
+  assertGone,
+  maskDuration,
+  startPi,
+  toOutputPath,
+  toPid,
+  TRAP,
+  waitUntil,
+} from "./helper.ts";
 
 /**
  * A job that a test started: what it gave job_start, and what job_start returned.
@@ -19,34 +27,6 @@ type StartedJob = { id: number; label: string; command: string; pid: number; pat
  * What job_stop returned, with its duration as Ns, and how long the call took.
  */
 type StopResult = { text: string; elapsedMs: number };
-
-/**
- * A command that ignores SIGTERM; it prints "ready" once the trap is set.
- */
-const TRAP = "trap '' TERM; echo ready; sleep 600";
-
-/**
- * The path in the `Output file:` line of a tool's text.
- */
-const toOutputPath = (text: string): string => {
-  const path = /Output file: (.+)/u.exec(text)?.[1];
-  assert.ok(path, text);
-  return path;
-};
-
-/**
- * The PID in job_start's result, which is also the job's process group ID.
- */
-const toPid = (text: string): number => {
-  const pid = Number(/^Started job \d+ \(PID (\d+)\)/u.exec(text)?.[1]);
-  assert.ok(pid > 1, text);
-  return pid;
-};
-
-/**
- * Replaces the duration in `text` with `Duration: Ns`, so that the text does not depend on timing.
- */
-const maskDuration = (text: string): string => text.replace(/^Duration: \d+s$/mu, "Duration: Ns");
 
 /**
  * The text job_view shows for `job`, with its duration as Ns: the fields, then its whole output, whose lines all
@@ -78,35 +58,12 @@ const assertElapsed = (elapsedMs: number, minMs: number, maxMs: number): void =>
 };
 
 /**
- * Asserts that the process group `pid` is gone. Signal 0 tells whether it is still there, without signalling it.
- */
-const assertGone = (pid: number): void => {
-  assert.throws(
-    () => {
-      process.kill(-pid, 0);
-    },
-    { code: "ESRCH" },
-  );
-};
-
-/**
  * Asserts that the process group `pid` is still there.
  */
 const assertThere = (pid: number): void => {
   assert.doesNotThrow(() => {
     process.kill(-pid, 0);
   });
-};
-
-/**
- * Polls until `check` holds, so that nothing depends on timing. Rejects after 10 s.
- */
-const waitUntil = async (check: () => boolean | Promise<boolean>): Promise<void> => {
-  for (const deadlineMs = Date.now() + 10_000; !(await check()); await sleep(20)) {
-    if (Date.now() > deadlineMs) {
-      throw new Error("the condition did not hold after 10 s");
-    }
-  }
 };
 
 test(
