@@ -1,0 +1,26 @@
+# $schema: https://taskfile.dev/schema.json
+version: '3'
+
+tasks:
+  check:
+    desc: Type-check the extension
+    cmds:
+      - npm run check
+
+  test:
+    desc: Run the tests with the pi on PATH, or the one PI_BIN names
+    cmds:
+      # The tests start jobs and signal their process groups: they run in a PID namespace of their own.
+      - bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent npm test
+
+  pi:
+    desc: Start your own pi with the extension in the current folder; arguments after -- go to pi
+    dir: '{{.USER_WORKING_DIR}}'
+    interactive: true
+    cmds:
+      - >-
+        pi -e '{{.ROOT_DIR}}/background-jobs.ts'
+        --append-system-prompt 'The user is testing a pi extension under development that runs background jobs
+        through the tools `job_start`, `job_list`, `job_view` and `job_stop`. They will ask you to try things
+        with these tools.'
+        {{.CLI_ARGS}}
