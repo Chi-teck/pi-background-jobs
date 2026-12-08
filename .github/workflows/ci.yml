@@ -38,12 +38,11 @@ jobs:
       - name: Type-check
         run: npm run check
       - name: Install bubblewrap
-        # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs. Bubblewrap comes from the Ubuntu
-        # mirror alone, so a third-party repository of the runner that is down cannot fail the run.
+        # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs.
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo apt-get -o Dir::Etc::sourceparts=- update
-          sudo apt-get -o Dir::Etc::sourceparts=- install -y bubblewrap
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
       - name: Test
         # pi's npm build under Node, in a PID namespace of its own, as DEVELOPMENT.md describes.
         env:
