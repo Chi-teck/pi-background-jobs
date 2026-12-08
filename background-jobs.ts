@@ -49,7 +49,7 @@ type Job = {
    */
   timeoutTimer?: NodeJS.Timeout;
   /**
-   * Checks the output file's size every 250 ms.
+   * Checks the output file's size at a short interval.
    */
   sizeTimer?: NodeJS.Timeout;
   /**
@@ -69,7 +69,7 @@ type Job = {
    */
   gone?: boolean;
   /**
-   * Whether the stop gave up: the group was still there 2 s after SIGKILL.
+   * Whether the stop gave up: the group was still there after the last SIGKILL.
    */
   gaveUp?: boolean;
   /**
@@ -187,7 +187,7 @@ const readOutput = (path: string, maxBytes: number, maxLines: number): ReadOutpu
     const tail = Buffer.alloc(sizeBytes - tailStart + extraBytes);
     let data = tail.subarray(0, readSync(fd, tail, 0, tail.length, tailStart - extraBytes));
     let lineCount = sizeBytes > 0 && data[data.length - 1] !== 10 ? 1 : 0;
-    // A plain loop: indexOf is many times slower on short lines, such as the 134 million lines of `yes` at the limit.
+    // A plain loop: indexOf is many times slower on short lines, such as `yes` printing up to the output limit.
     const buffer = Buffer.alloc(Math.min(sizeBytes, 1024 * 1024));
     let position = 0;
     let readBytes = 1;
@@ -376,10 +376,10 @@ export default function (pi: ExtensionAPI): void {
   };
 
   /**
-   * Sets the job's status to `status` if the job is still running, then stops its process group: SIGTERM, then SIGKILL
-   * after 5 s, sent again at each check for 2 s more, as macOS signals a group's members one by one. With
-   * `waitOnly`, it sends nothing and waits until the group is gone. A later request joins the stop in progress;
-   * one without `waitOnly` starts the SIGTERM if no request has. Runs the finish step at the end.
+   * Sets the job's status to `status` if the job is still running, then stops its process group: SIGTERM, then after
+   * a grace period SIGKILL, sent again at each check for a short while, as macOS signals a group's members one by
+   * one. With `waitOnly`, it sends nothing and waits until the group is gone. A later request joins the stop in
+   * progress; one without `waitOnly` starts the SIGTERM if no request has. Runs the finish step at the end.
    */
   const stop = (job: Job, status?: string, waitOnly = false): Promise<void> => {
     // The first event sets the status.
@@ -613,7 +613,7 @@ export default function (pi: ExtensionAPI): void {
       ),
     }),
     /**
-     * Ignores the abort signal: after Esc, pi still waits for the result, at most 2.5 s.
+     * Ignores the abort signal: after Esc, pi still waits for the result, which comes after the short wait below.
      */
     async execute(_toolCallId, { id, signal = "SIGTERM" }) {
       const job = getJob(id);
