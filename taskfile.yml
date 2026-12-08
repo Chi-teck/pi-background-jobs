@@ -18,9 +18,13 @@ tasks:
     dir: '{{.USER_WORKING_DIR}}'
     interactive: true
     cmds:
+      - mkdir -p '{{.ROOT_DIR}}/local/tmp'
       - >-
         pi -e '{{.ROOT_DIR}}/background-jobs.ts'
         --append-system-prompt 'The user is testing a pi extension under development that runs background jobs
         through the tools `job_start`, `job_list`, `job_view` and `job_stop`. They will ask you to try things
-        with these tools.'
+        with these tools.
+        Test jobs run on the host, so build them from harmless commands such as `sleep`, `echo` and `seq`,
+        and start each with `cd {{.ROOT_DIR}}/local/tmp &&`. Jobs and their scripts must not read or write
+        files outside that folder, nor use the network, sudo, installs or `kill`. Ask the user before anything more.'
         {{.CLI_ARGS}}
