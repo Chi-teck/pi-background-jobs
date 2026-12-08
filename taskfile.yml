@@ -1,0 +1,45 @@
+# $schema: https://taskfile.dev/schema.json
+version: '3'
+
+vars:
+  # The tests start jobs and signal their process groups: they run in a PID namespace of their own.
+  BWRAP: bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent
+
+tasks:
+  default:
+    desc: Type-check and run the tests
+    cmds:
+      - task: check
+      - task: test
+
+  check:
+    desc: Type-check the extension
+    cmds:
+      - npm run check
+
+  test:
+    desc: Run the tests with the pi on PATH, or the one PI_BIN names
+    cmds:
+      - '{{.BWRAP}} npm test'
+
+  sandbox:local:
+    desc: Start pi in the sandbox with the files of local/pi-workspace; arguments after -- go to pi
+    dir: local/pi-workspace
+    interactive: true
+    preconditions:
+      - sh: test -d '{{.ROOT_DIR}}/local/pi-workspace'
+        msg: local/pi-workspace does not exist; create it with the sandbox's settings.json, auth.json and AGENTS.md
+    cmds:
+      - '{{.ROOT_DIR}}/sandbox/pi.sh {{.CLI_ARGS}}'
+
+  sandbox:faux:
+    desc: Start pi in the sandbox with the fake model; arguments after -- go to pi
+    dir: '{{.USER_WORKING_DIR}}'
+    interactive: true
+    cmds:
+      - '{{.ROOT_DIR}}/sandbox/pi.sh --provider faux --model faux-1 {{.CLI_ARGS}}'
+
+  sandbox:clean:
+    desc: Delete the job output files in the sandbox; run it while pi is not running
+    cmds:
+      - rm -rf sandbox/state/tmp/pi-jobs-*
