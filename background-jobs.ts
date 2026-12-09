@@ -353,7 +353,7 @@ export default function (pi: ExtensionAPI): void {
         {
           customType: "background-job",
           content: `Background job ${id} ended.\n${formatJob(job, 4096, 20)}`,
-          display: true,
+          display: false,
           details: {
             id,
             label,
@@ -367,6 +367,10 @@ export default function (pi: ExtensionAPI): void {
         },
         { deliverAs: "steer", triggerTurn: true },
       );
+      // A job ended by the signal that job_stop sent is not a failure.
+      const isFailure = status.startsWith("exited ") && !job.signalled;
+      const type = status === "exited 0" ? "info" : isFailure ? "error" : "warning";
+      ctx?.ui.notify(`Job ${id} (${label}) ${status} after ${formatDuration(durationMs)}`, type);
     } catch (error) {
       console.error(`background-jobs: cannot report the end of job ${id}:`, error);
     }

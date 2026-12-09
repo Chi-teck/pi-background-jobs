@@ -49,7 +49,7 @@ test(
     const message = await pi.waitForEnd(1);
     assert.equal(message.role, "custom");
     assert.equal(message.customType, "background-job");
-    assert.equal(message.display, true);
+    assert.equal(message.display, false);
     const { durationMs, ...details } = message.details;
     assert.ok(
       Number.isInteger(durationMs) && durationMs >= 0 && durationMs <= 15_000,
