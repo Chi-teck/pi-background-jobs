@@ -1,6 +1,6 @@
 /*
- * Checks how job_start runs a command, as pi's bash does, and what job_list and the status line show; and that a
- * job that a new session stopped calls nothing on the old session.
+ * Checks how job_start runs a command, as pi's bash does, and what job_list and the status line show; that a label
+ * shows on one line; and that a job that a new session stopped calls nothing on the old session.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
@@ -126,10 +126,18 @@ test(
     assert.equal((await pi.callTool("job_view", { id: 2 })).text, exitView, runTimeMessage);
     assert.equal((await pi.callTool("job_view", { id: 3 })).text, killView, runTimeMessage);
 
-    // A label's | and line breaks would break the table.
+    // A label's | and line breaks would break the table; elsewhere, only its line breaks would break a line.
     const tableStart = await start("true", "Lint | test\nand\r\nbuild");
     paths.push(toOutputPath(tableStart.text));
-    await pi.waitForEnd(4);
+    const tableEnd = await pi.waitForEnd(4);
+    const labelField = /^Label: Lint \| test and build$/mu;
+    assert.match(tableEnd.content, labelField);
+    assert.match((await pi.callTool("job_view", { id: 4 })).text, labelField);
+    assert.match((await pi.callTool("job_stop", { id: 4 })).text, labelField);
+    const notice = await pi.waitFor(
+      (event) => event.method === "notify" && event.message.startsWith("Job 4 "),
+    );
+    assert.match(notice.message, /^Job 4 \(Lint \| test and build\) exited 0 after \d+s$/u);
     const endedList = (await pi.callTool("job_list", {})).text;
     assert.equal(
       endedList,

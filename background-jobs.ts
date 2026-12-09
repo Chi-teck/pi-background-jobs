@@ -228,6 +228,12 @@ const readOutput = (path: string, maxBytes: number, maxLines: number): ReadOutpu
 };
 
 /**
+ * A job's label on one line. The label is the agent's free text: a line break in it would break the line or the
+ * field it is shown in.
+ */
+const formatLabel = (label: string): string => label.replace(/\r\n?|\n/gu, " ");
+
+/**
  * A job's status as the tools show it: `stopping (exited SIGTERM)` while some of its processes are still running
  * after the event that ended it.
  */
@@ -243,7 +249,7 @@ const formatJob = (job: Readonly<Job>, maxBytes: number, maxLines: number): stri
   const fields = [
     ...(job.gaveUp ? [GAVE_UP_WARNING] : []),
     `ID: ${job.id}`,
-    `Label: ${job.label}`,
+    `Label: ${formatLabel(job.label)}`,
     `Command: ${job.command}`,
     `Status: ${formatStatus(job)}`,
     `Duration: ${formatDuration(durationMs)}`,
@@ -382,7 +388,7 @@ export default function (pi: ExtensionAPI): void {
       // A job ended by the signal that job_stop sent is not a failure.
       const isFailure = status.startsWith("exited ") && !job.stopSignal;
       const type = status === "exited 0" ? "info" : isFailure ? "error" : "warning";
-      ctx?.ui.notify(`Job ${id} (${label}) ${status} after ${formatDuration(durationMs)}`, type);
+      ctx?.ui.notify(`Job ${id} (${formatLabel(label)}) ${status} after ${formatDuration(durationMs)}`, type);
     } catch (error) {
       console.error(`background-jobs: cannot report the end of job ${id}:`, error);
     }
@@ -619,8 +625,8 @@ export default function (pi: ExtensionAPI): void {
         return toToolResult("No background jobs.");
       }
       const rows = jobs.map((job) => {
-        // The label is the agent's free text: a | or a line break in it would break the table.
-        const label = job.label.replace(/\|/gu, "\\|").replace(/\r\n?|\n/gu, " ");
+        // A | in the label would break the table.
+        const label = formatLabel(job.label).replace(/\|/gu, "\\|");
         return `| ${job.id} | ${label} | ${formatStatus(job)} |`;
       });
       const header = "| ID | Label | Status |\n|----|-------|--------|";
