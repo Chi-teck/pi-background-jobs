@@ -95,6 +95,10 @@ test("a reopened session tells the agent once which jobs its end stopped", { tim
   await start("sleep 600", "End while job_stop waits");
   assert.match((await pi.callTool("job_stop", { id: 2 })).text, /^Status: exited SIGTERM$/mu);
   await start("sleep 600", "Run until the end");
+  // Pi stores failed calls with empty details, which name no job. The failed job_start comes last, so that no later
+  // entry hides it.
+  assert.equal((await pi.callTool("job_stop", { id: 9 })).isError, true);
+  assert.equal((await pi.callTool("job_start", { command: "true" })).isError, true);
 
   const sessionPath = (await pi.send({ type: "get_state" })).data.sessionFile;
   /**
@@ -140,6 +144,38 @@ test("a reopened session tells the agent once which jobs its end stopped", { tim
   const secondEvents = await reopen();
   assert.deepEqual(secondEvents.filter(isNotice), []);
   assert.deepEqual(secondEvents.filter(isNotification), []);
+  assert.equal(pi.stderr, "");
+  assert.deepEqual(pi.events.filter((event) => event.type === "extension_error"), []);
+});
+
+test("failed job_start and job_stop calls change neither job IDs nor the notice", { timeout: 60_000 }, async (t) => {
+  const pi = await startPi(t, { saveSession: true });
+  // Pi gives every failed call empty details: a call its schema rejects, and one whose tool throws.
+  assert.equal((await pi.callTool("job_stop", { id: 9 })).isError, true);
+  assert.equal((await pi.callTool("job_start", { command: "true" })).isError, true);
+  assert.equal((await pi.callTool("job_start", { command: "true", label: "Zero timeout", timeout: 0 })).isError, true);
+  const { text, isError } = await pi.callTool("job_start", { command: "sleep 600", label: "Run until the end" });
+  assert.equal(isError, false, text);
+  assert.match(text, /^Started job 1 /u);
+
+  const sessionPath = (await pi.send({ type: "get_state" })).data.sessionFile;
+  assert.equal((await pi.send({ type: "new_session" })).success, true);
+  const fromIndex = pi.events.length;
+  assert.equal((await pi.send({ type: "switch_session", sessionPath })).success, true);
+  const notices = pi.events
+    .slice(fromIndex)
+    .filter((event) => event.type === "message_end" && event.message.customType === "background-jobs-stopped");
+  assert.deepEqual(
+    notices.map((event) => event.message.content),
+    [
+      "<job-notification>\nBackground jobs stopped when the session ended, unless they had ended before: 1. " +
+        "Their output files may be gone.\n</job-notification>",
+    ],
+  );
+
+  const restarted = await pi.callTool("job_start", { command: "true", label: "Start after reopening" });
+  assert.match(restarted.text, /^Started job 2 /u);
+  await pi.waitForEnd(2);
   assert.equal(pi.stderr, "");
   assert.deepEqual(pi.events.filter((event) => event.type === "extension_error"), []);
 });

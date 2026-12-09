@@ -451,7 +451,13 @@ export default function (pi: ExtensionAPI): void {
     // while the session closes, so this also covers pi being killed.
     const stoppedIds = new Set<number>();
     for (const entry of sessionCtx.sessionManager.getBranch()) {
-      if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.details) {
+      // Pi stores a failed call with empty details, which name no job.
+      if (
+        entry.type === "message" &&
+        entry.message.role === "toolResult" &&
+        !entry.message.isError &&
+        entry.message.details
+      ) {
         const { id } = entry.message.details as JobDetails;
         if (entry.message.toolName === "job_start") {
           stoppedIds.add(id);
