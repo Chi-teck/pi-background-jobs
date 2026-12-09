@@ -146,8 +146,9 @@ test(
     assert.equal(await view(1), sleeperView);
     assertGone(sleeper.pid);
 
-    // SIGINT: the job's handler reports where it was.
-    const interruptCommand = "trap 'echo interrupted; exit 130' INT; echo ready; sleep 600";
+    // SIGINT: the job's handler reports where it was. The background sleep ignores SIGINT, as bash starts it;
+    // once the shell has exited, it is stopped as after any exit.
+    const interruptCommand = "trap 'echo interrupted; exit 130' INT; echo ready; sleep 600 & wait";
     const interruptJob = await startReady(interruptCommand, "Interrupt");
     const interruptStop = await stop(2, "SIGINT");
     assertElapsed(interruptStop.elapsedMs, 0, 1500);

@@ -61,9 +61,10 @@ type Job = {
    */
   forceStopAtMs?: number;
   /**
-   * Whether job_stop sent the job a signal: when its shell exits, the extension sends nothing more.
+   * The signal job_stop sent the job last. When its shell exits after SIGTERM or SIGKILL, the extension sends nothing
+   * more; after SIGINT, it stops the rest of the group as after any exit.
    */
-  signalled: boolean;
+  stopSignal?: NodeJS.Signals;
   /**
    * Whether the group was seen gone, or counted as gone when a stop gave up: never signal it again.
    */
@@ -374,13 +375,13 @@ export default function (pi: ExtensionAPI): void {
             exitCode: job.exitCode ?? null,
             durationMs,
             outputPath,
-            signalled: job.signalled,
+            signalled: job.stopSignal !== undefined,
           },
         },
         { deliverAs: "steer", triggerTurn: true },
       );
       // A job ended by the signal that job_stop sent is not a failure.
-      const isFailure = status.startsWith("exited ") && !job.signalled;
+      const isFailure = status.startsWith("exited ") && !job.stopSignal;
       const type = status === "exited 0" ? "info" : isFailure ? "error" : "warning";
       ctx?.ui.notify(`Job ${id} (${label}) ${status} after ${formatDuration(durationMs)}`, type);
     } catch (error) {
@@ -552,15 +553,16 @@ export default function (pi: ExtensionAPI): void {
         outputPath,
         status: "running",
         startedAtMs: Date.now(),
-        signalled: false,
         waiterCount: 0,
       };
       jobs.push(job);
       child.once("exit", (code, signal) => {
         job.exitCode = code;
-        // Stops what the command left in its group, then finishes. After job_stop's signal, only waits: the
-        // agent decides whether to send another.
-        void stop(job, `exited ${code ?? signal}`, job.signalled);
+        // Stops what the command left in its group, then finishes. After job_stop's SIGTERM or SIGKILL, only
+        // waits: the rest of the group got it too, and the agent decides whether to send another. SIGINT
+        // misses the shell's background processes, which start with it ignored.
+        const waitOnly = job.stopSignal === "SIGTERM" || job.stopSignal === "SIGKILL";
+        void stop(job, `exited ${code ?? signal}`, waitOnly);
       });
       if (timeout !== undefined) {
         job.timeoutTimer = setTimeout(() => {
@@ -611,7 +613,7 @@ export default function (pi: ExtensionAPI): void {
       const job = getJob(id);
       if (!job.endedAtMs) {
         signalGroup(job, signal);
-        job.signalled = true;
+        job.stopSignal = signal;
         job.waiterCount++;
         for (let waitedMs = 0; !job.endedAtMs && waitedMs < 2500; waitedMs += 500) {
           await sleep(500);
