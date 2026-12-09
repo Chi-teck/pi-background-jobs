@@ -1,6 +1,6 @@
 {
   "name": "@chi-teck/pi-background-jobs",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A pi extension that runs long commands, such as dev servers, watchers, builds and test runs, as background jobs",
   "keywords": [
     "pi-package"

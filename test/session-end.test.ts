@@ -1,7 +1,7 @@
 /*
  * Checks that every job stops with its session: when a new session replaces it, and when pi quits. Also checks that
  * jobs stop when pi exits without waiting for the session's end, and that the agent is told which jobs stopped when
- * the session opens again.
+ * the session opens again, with failed calls in the session changing neither that nor the job IDs.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
