@@ -19,7 +19,6 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 
 /**
@@ -430,22 +429,6 @@ export default function (pi: ExtensionAPI): void {
       signalGroup(job, "SIGKILL");
     }
   };
-
-  pi.registerMessageRenderer<EndDetails>("background-job", (message, options, theme) => {
-    if (!message.details) {
-      // pi falls back to its default box.
-      return undefined;
-    }
-    const { expanded, outputPad, keyText } = options;
-    const { id, label, status, durationMs, signalled } = message.details;
-    // A job ended by the signal that job_stop sent is not a failure.
-    const isFailure = status.startsWith("exited ") && !signalled;
-    const color = status === "exited 0" ? "success" : isFailure ? "error" : "warning";
-    const duration = formatDuration(durationMs);
-    const line = theme.fg(color, `Job ${id} (${label}) ${status} after ${duration}`);
-    const hint = theme.fg("dim", ` (${keyText("app.tools.expand")} to expand)`);
-    return new Text(line + (expanded ? `\n${message.content}` : hint), outputPad, 0);
-  });
 
   pi.on("session_start", (_event, sessionCtx) => {
     ctx = sessionCtx;
