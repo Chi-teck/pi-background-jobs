@@ -12,6 +12,7 @@ import {
   assertGone,
   maskDuration,
   startPi,
+  toEndMessage,
   toOutputPath,
   toPid,
   TRAP,
@@ -185,7 +186,7 @@ test(
     assert.equal(slowEnd.details.status, "exited 0");
     assert.equal(slowEnd.details.signalled, true);
     const slowView = formatView(slowJob, "exited 0", ["ready", "saved"]);
-    assert.equal(maskDuration(slowEnd.content), `Background job 3 ended.\n${slowView}`);
+    assert.equal(maskDuration(slowEnd.content), toEndMessage(slowView));
     assertGone(slowJob.pid);
     // No SIGKILL comes on its own, even after the 5 s that other stops wait; the agent sends it.
     await sleep(Math.max(0, trapperStartMs + 5500 - Date.now()));
@@ -198,7 +199,7 @@ test(
     // The process behind the shell gets 6 s to save, more than the 5 s after which other stops send SIGKILL.
     const wrappedEnd = await pi.waitForEnd(5);
     const wrappedView = formatView(wrappedJob, "exited SIGTERM", ["ready", "saved"]);
-    assert.equal(maskDuration(wrappedEnd.content), `Background job 5 ended.\n${wrappedView}`);
+    assert.equal(maskDuration(wrappedEnd.content), toEndMessage(wrappedView));
     assertGone(wrappedJob.pid);
 
     // A job that has ended: its data, at once.
@@ -216,7 +217,7 @@ test(
     assert.equal(details.exitCode, null); // The shell died of SIGTERM
     assertElapsed(details.durationMs, 1000, 3000);
     const timedFields =
-      "Background job 7 ended.\nID: 7\nLabel: Time out\n" +
+      "<job-notification>\nBackground job ended.\nID: 7\nLabel: Time out\n" +
       "Command: sleep 600\nStatus: timed out\n";
     assert.ok(content.startsWith(timedFields), content);
     assertGone(timedJob.pid);
@@ -280,7 +281,7 @@ test("a job stops at the 256 MiB output limit", { timeout: 30_000 }, async (t) =
   assert.equal(message.details.status, "output limit");
   assert.equal(message.details.exitCode, null);
   const fields =
-    "Background job 1 ended.\nID: 1\nLabel: Print without end\n" +
+    "<job-notification>\nBackground job ended.\nID: 1\nLabel: Print without end\n" +
     `Command: ${command}\nStatus: output limit\n`;
   assert.ok(message.content.startsWith(fields), message.content);
   const sizeBytes = statSync(toOutputPath(startResult.text)).size;

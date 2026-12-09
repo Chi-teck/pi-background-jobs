@@ -35,8 +35,8 @@ size limit. On Linux, `/tmp` is often held in RAM: if memory is short, set `TMPD
 ## Security
 
 The message sent to the agent when a job ends, which includes the last lines of the job's output, reaches the model as
-a user message. The model cannot tell it from your own messages, so text in the output may be taken as your
-instructions. Be careful with jobs whose output you do not trust.
+a user message in a `<job-notification>` tag. The output can close the tag and go on as if you wrote it, so text in the
+output may be taken as your instructions. Be careful with jobs whose output you do not trust.
 
 ## Limitations
 

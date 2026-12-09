@@ -348,11 +348,13 @@ export default function (pi: ExtensionAPI): void {
     }
     const { id, label, command, status, outputPath } = job;
     const durationMs = job.endedAtMs - job.startedAtMs;
+    const jobText = formatJob(job, 4096, 20);
     try {
       pi.sendMessage<EndDetails>(
         {
           customType: "background-job",
-          content: `Background job ${id} ended.\n${formatJob(job, 4096, 20)}`,
+          // In a tag, as pi wraps its summaries in <summary>; the job tools' descriptions name it.
+          content: `<job-notification>\nBackground job ended.\n${jobText}\n</job-notification>`,
           display: false,
           details: {
             id,
@@ -472,10 +474,11 @@ export default function (pi: ExtensionAPI): void {
       "for commands that run until stopped, such as servers and watchers, or that may " +
       "take more than about a minute; never leave a process running after a bash call " +
       "(a trailing `&`, `nohup`, `disown`). The command runs like bash, with stdin from " +
-      "/dev/null and its output in a file. You get a message when it ends: do not sleep " +
-      "or poll job_view to wait for it, but go on with other work or end your turn. A " +
-      "server never ends: to see that it is ready, check job_view or send it a request. " +
-      "Jobs stop when the session ends.",
+      "/dev/null and its output in a file. When it ends, you get a <job-notification> " +
+      "message with its status and the end of its output: do not sleep or poll job_view " +
+      "to wait for it, but go on with other work or end your turn. A server never ends: " +
+      "to see that it is ready, check job_view or send it a request. Jobs stop when the " +
+      "session ends.",
     promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
     parameters: Type.Object({
       command: Type.String({ description: "Shell command to run" }),
@@ -583,8 +586,8 @@ export default function (pi: ExtensionAPI): void {
     label: "job_stop",
     description:
       "Send a signal to a job's process group and wait briefly for the job to end. If it " +
-      "is still running, you get a message when it ends. Send SIGKILL only to a job that " +
-      "did not end after SIGTERM or SIGINT.",
+      "is still running, you get a <job-notification> message when it ends. Send SIGKILL " +
+      "only to a job that did not end after SIGTERM or SIGINT.",
     promptSnippet: "Stop a background job",
     parameters: Type.Object({
       id: Type.Number({ description: "Job ID" }),
@@ -640,8 +643,8 @@ export default function (pi: ExtensionAPI): void {
     label: "job_view",
     description:
       "Show a job's status and the last few lines of its output. Read or grep the output " +
-      "file for more. Do not poll job_view to wait for a job: you get a message when it " +
-      "ends.",
+      "file for more. Do not poll job_view to wait for a job: you get a <job-notification> " +
+      "message when it ends.",
     promptSnippet: "Show a background job's status and the end of its output",
     parameters: Type.Object({
       id: Type.Number({ description: "Job ID" }),

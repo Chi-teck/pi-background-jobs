@@ -265,6 +265,12 @@ export const maskDuration = (text: string): string =>
   text.replace(/^Duration: \d+s$/mu, "Duration: Ns");
 
 /**
+ * The end message for a job whose fields and output are `jobText`, as the agent gets it.
+ */
+export const toEndMessage = (jobText: string): string =>
+  `<job-notification>\nBackground job ended.\n${jobText}\n</job-notification>`;
+
+/**
  * Polls until `check` holds, so that nothing depends on timing. Rejects after 10 s.
  */
 export const waitUntil = async (check: () => boolean | Promise<boolean>): Promise<void> => {

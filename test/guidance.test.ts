@@ -36,16 +36,17 @@ const REASON =
  * The advice on waiting for a job in job_start's description, word for word.
  */
 const WAITING =
-  "You get a message when it ends: do not sleep or poll job_view to wait for it, but go on " +
-  "with other work or end your turn. A server never ends: to see that it is ready, check " +
-  "job_view or send it a request.";
+  "When it ends, you get a <job-notification> message with its status and the end of its " +
+  "output: do not sleep or poll job_view to wait for it, but go on with other work or end " +
+  "your turn. A server never ends: to see that it is ready, check job_view or send it a " +
+  "request.";
 
 /**
  * The advice on waiting and on SIGKILL in job_stop's description, word for word.
  */
 const STOPPING =
-  "If it is still running, you get a message when it ends. Send SIGKILL only to a job that did " +
-  "not end after SIGTERM or SIGINT.";
+  "If it is still running, you get a <job-notification> message when it ends. Send SIGKILL " +
+  "only to a job that did not end after SIGTERM or SIGINT.";
 
 test(
   "the system prompt points the model to job_start, and bash refuses a trailing &",

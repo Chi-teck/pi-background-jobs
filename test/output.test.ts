@@ -7,7 +7,7 @@ import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { maskDuration, startPi, toOutputPath, waitUntil } from "./helper.ts";
+import { maskDuration, startPi, toEndMessage, toOutputPath, waitUntil } from "./helper.ts";
 
 /**
  * The text between a job's fields and the reason its output file cannot be read.
@@ -72,13 +72,14 @@ test(
     const fileLine = `Output file: ${path} (2502 lines, ${formatSize(statSync(path).size)})`;
     assert.equal(
       maskDuration(message.content),
-      [
-        "Background job 1 ended.",
-        formatFields(1, "Print many lines", command, "exited 1"),
-        fileLine,
-        "Output (last 20 lines):",
-        ...lastLines,
-      ].join("\n"),
+      toEndMessage(
+        [
+          formatFields(1, "Print many lines", command, "exited 1"),
+          fileLine,
+          "Output (last 20 lines):",
+          ...lastLines,
+        ].join("\n"),
+      ),
     );
     // The file stays as the job wrote it.
     const rawOutput = readFileSync(path, "utf8");
@@ -112,7 +113,7 @@ test(
     const twoOutput = ["Output:", "x".repeat(600), "done"];
     assert.equal(
       maskDuration(twoMessage.content),
-      ["Background job 2 ended.", twoFields, twoFileLine, ...twoOutput].join("\n"),
+      toEndMessage([twoFields, twoFileLine, ...twoOutput].join("\n")),
     );
     const twoView = maskDuration((await pi.callTool("job_view", { id: 2 })).text);
     assert.equal(twoView, [twoFields, twoFileLine, "Output (last line):", "done"].join("\n"));
@@ -130,7 +131,7 @@ test(
       `Output file: ${longPath} (1 line, ${formatSize(6001)})`,
     ].join("\n");
     const longMessage = await pi.waitForEnd(3);
-    assert.equal(maskDuration(longMessage.content), `Background job 3 ended.\n${longText}`);
+    assert.equal(maskDuration(longMessage.content), toEndMessage(longText));
     assert.equal(maskDuration((await pi.callTool("job_view", { id: 3 })).text), longText);
 
     assert.equal(await pi.quit(), 0);
@@ -195,7 +196,7 @@ test(
     assert.equal(message.details.exitCode, 0);
     assert.equal(
       maskDuration(message.content),
-      ["Background job 1 ended.", formatStepsFields("exited 0"), ...wholeOutput].join("\n"),
+      toEndMessage([formatStepsFields("exited 0"), ...wholeOutput].join("\n")),
     );
 
     assert.deepEqual(await pi.callTool("job_view", { id: 99 }), {
@@ -216,7 +217,7 @@ test(
       formatFields(2, "Kill its own shell", "kill -KILL $$", "exited SIGKILL"),
       `Output file: ${toOutputPath(killedStart.text)} (0 lines, 0B)`,
     ].join("\n");
-    assert.equal(maskDuration(killedMessage.content), `Background job 2 ended.\n${killedView}`);
+    assert.equal(maskDuration(killedMessage.content), toEndMessage(killedView));
     assert.equal(await view(2), killedView);
 
     // The user deletes the output file before the job ends.
@@ -238,8 +239,8 @@ test(
     ].join("\n");
     const lostContent = maskDuration(lostMessage.content);
     const [messageStart, messageReason] = lostContent.split(READ_ERROR_PREFIX);
-    assert.equal(messageStart, `Background job 3 ended.\n${lostView}`);
-    assert.match(messageReason ?? "", /^ENOENT/u);
+    assert.equal(messageStart, `<job-notification>\nBackground job ended.\n${lostView}`);
+    assert.match(messageReason ?? "", /^ENOENT[^\n]*\n<\/job-notification>$/u);
     const [viewStart, viewReason] = (await view(3)).split(READ_ERROR_PREFIX);
     assert.equal(viewStart, lostView);
     assert.match(viewReason ?? "", /^ENOENT/u);
