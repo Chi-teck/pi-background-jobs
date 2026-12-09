@@ -4,8 +4,9 @@ A [Pi](https://pi.dev) extension that runs long commands, such as dev servers, w
 background jobs. The agent keeps working and answering your messages while a job runs, and it is told when the job
 ends.
 
-It gives the agent four tools, `job_start`, `job_list`, `job_view` and `job_stop`, and blocks its `bash` commands that
-end in `&`. It is one TypeScript file, with no dependencies and no settings.
+It gives the agent four tools, `job_start`, `job_list`, `job_view` and `job_stop`, and stops what its `bash` commands
+leave running in the background, as with `cmd &`, when they end. It is one TypeScript file, with no dependencies and no
+settings.
 
 ## Install
 
@@ -47,6 +48,8 @@ output may be taken as your instructions. Be careful with jobs whose output you 
 - When a job's command exits, what it started in the background stops too: a script ending in `cmd &` loses `cmd`.
   Run the server itself as the job.
 - Processes that detach from the job, such as daemons, `setsid` and Docker containers, are not stopped with it.
+- The same holds for the agent's `bash` commands. What does not detach stops when the command ends, even a helper
+  process that a tool starts to reuse at the next call. Your own `!` commands are not affected.
 - Some programs hold back output written to a file. Use the program's own flag, such as `grep --line-buffered`, or
   `stdbuf -oL`.
 - Extensions that run the agent's `bash` commands elsewhere, such as over SSH or in a sandbox, do not affect jobs: a

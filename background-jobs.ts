@@ -135,6 +135,16 @@ const GAVE_UP_WARNING =
   "its process group was still there 2 s after SIGKILL.";
 
 /**
+ * Prepended to each agent bash command. On exit, the shell sends SIGTERM to its process group, ignoring it itself, so
+ * what the command left in the background stops with the call. pi makes the shell a group leader; otherwise the kill
+ * reaches nothing. The note comes only for the shell's own running jobs, and not at all where `jobs` has no `-r`.
+ */
+const EXIT_TRAP =
+  `trap 'if [ -n "$(jobs -pr 2>/dev/null)" ]; then echo "Stopped the background processes this command ` +
+  `left running. Use job_start for a command that keeps running." >&2; fi; ` +
+  `trap "" TERM; kill -TERM -- -$$ 2>/dev/null' EXIT`;
+
+/**
  * A tool result that shows `text` to the model.
  */
 const toToolResult = (text: string): AgentToolResult<undefined> => ({
@@ -451,18 +461,12 @@ export default function (pi: ExtensionAPI): void {
     process.off("exit", forceStopAll); // Otherwise each /reload would add one
   });
 
-  // A bash command ending in a single & leaves a process that nothing tracks or stops. Only the end of the whole
-  // command counts, so `a && b`, `2>&1`, `cmd & wait`, `echo "a&b"` and `echo \&` pass. The user's own ! commands
-  // go through user_bash, not tool_call.
+  // What an agent's bash command leaves in the background stops when the call ends: see EXIT_TRAP. The hook gets a
+  // copy of the arguments, so the model's history keeps the command as it was. The user's own ! commands go through
+  // user_bash, not tool_call.
   pi.on("tool_call", (event) => {
-    if (isToolCallEventType("bash", event) && /(^|[^&\\])&\s*$/u.test(event.input.command)) {
-      return {
-        block: true,
-        reason:
-          "A trailing & leaves a process that nothing tracks or stops. Use job_start " +
-          "for a command that keeps running, or remove the & to run it in the " +
-          "foreground.",
-      };
+    if (isToolCallEventType("bash", event)) {
+      event.input.command = `${EXIT_TRAP}; ${event.input.command}`;
     }
   });
 
