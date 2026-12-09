@@ -32,7 +32,7 @@ jobs:
         if: matrix.pi == 'latest'
         run: >-
           npm install --no-save --ignore-scripts
-          @earendil-works/pi-coding-agent@latest @earendil-works/pi-ai@latest @earendil-works/pi-tui@latest
+          @earendil-works/pi-coding-agent@latest @earendil-works/pi-ai@latest
       - name: Show pi's version
         run: node_modules/.bin/pi --version
       - name: Type-check

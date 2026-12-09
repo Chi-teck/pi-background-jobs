@@ -79,7 +79,7 @@ type Job = {
 };
 
 /**
- * The `details` of the end message. pi stores it in the session, so a later version must still read it.
+ * The `details` of the end message, which pi stores in the session.
  */
 type EndDetails = {
   id: number;
@@ -90,9 +90,9 @@ type EndDetails = {
   durationMs: number;
   outputPath: string;
   /**
-   * Whether job_stop sent the job a signal; missing in sessions from before it.
+   * Whether job_stop sent the job a signal.
    */
-  signalled?: boolean;
+  signalled: boolean;
 };
 
 /**
