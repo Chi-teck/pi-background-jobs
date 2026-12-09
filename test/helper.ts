@@ -65,6 +65,10 @@ export type PiProcess = {
    * still runs after 15 s.
    */
   quit(): Promise<number | null>;
+  /**
+   * Sends `signal` to pi.
+   */
+  sendSignal(signal: NodeJS.Signals): void;
 };
 
 /**
@@ -74,7 +78,7 @@ const ROOT_DIR = join(import.meta.dirname, "..");
 
 /**
  * Starts pi and resolves once it answers. The `settings` option goes to settings.json in the run's agent directory,
- * `env` adds variables pi inherits, and `args` adds arguments for pi. When the test ends, pi is killed if it still
+ * `env` adds variables pi inherits, and `args` adds arguments for pi. When the test ends, pi gets SIGKILL if it still
  * runs, and the run's folder is deleted.
  */
 export async function startPi(
@@ -141,7 +145,7 @@ export async function startPi(
     });
   });
   /**
-   * Kills pi if it still runs and deletes the run's folder: when the test ends, or when the test process exits,
+   * Sends pi SIGKILL if it still runs and deletes the run's folder: when the test ends, or when the test process exits,
    * as `bun test` skips t.after for a test that times out.
    */
   const cleanUp = (): void => {
@@ -218,6 +222,9 @@ export async function startPi(
     await waitFor((event) => event.type === "agent_settled", events.indexOf(endEvent));
     return endEvent.message;
   };
+  const sendSignal = (signal: NodeJS.Signals): void => {
+    child.kill(signal);
+  };
 
   await send({ type: "get_state" });
   return {
@@ -232,6 +239,7 @@ export async function startPi(
     waitFor,
     waitForEnd,
     quit,
+    sendSignal,
   };
 }
 

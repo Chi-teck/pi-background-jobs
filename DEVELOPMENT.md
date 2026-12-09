@@ -29,7 +29,7 @@ needs Linux and bubblewrap (`bwrap`).
 - The extension is installed from the repository with `pi install`, as the README tells users to. Pi loads it in
   place, so an edit takes effect after `/reload`. RPC mode has no `/reload`: send `/sandbox-reload` instead.
 - When Pi exits, processes still running in the sandbox are listed on stderr under
-  `sandbox: processes still running after pi exited`, and then killed.
+  `sandbox: processes still running after pi exited`, and then stopped with SIGKILL.
 
 ### Starting it
 

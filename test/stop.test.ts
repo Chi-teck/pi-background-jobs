@@ -193,9 +193,9 @@ test(
     await sleep(Math.max(0, trapperStartMs + 5500 - Date.now()));
     assert.match(await view(4), /^Status: running$/mu);
     assertThere(trapper.pid);
-    const killStop = await stop(4, "SIGKILL");
-    assertElapsed(killStop.elapsedMs, 0, 1500);
-    assert.equal(killStop.text, formatView(trapper, "exited SIGKILL", ["ready"]));
+    const forcedStop = await stop(4, "SIGKILL");
+    assertElapsed(forcedStop.elapsedMs, 0, 1500);
+    assert.equal(forcedStop.text, formatView(trapper, "exited SIGKILL", ["ready"]));
     assertGone(trapper.pid);
     // The process behind the shell gets 6 s to save, more than the 5 s after which other stops send SIGKILL.
     const wrappedEnd = await pi.waitForEnd(5);

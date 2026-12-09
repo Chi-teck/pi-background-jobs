@@ -142,7 +142,7 @@ test(
 
 test(
   "job_view shows a running job's output as it comes; " +
-    "a killed job, a deleted file, an unknown ID",
+    "a job a signal ended, a deleted file, an unknown ID",
   { timeout: 30_000 },
   async (t) => {
     const pi = await startPi(t);
@@ -206,19 +206,19 @@ test(
 
     // A shell that a signal ends has no exit code.
     // No output: nothing follows the fields.
-    const killedStart = await pi.callTool("job_start", {
+    const signalStart = await pi.callTool("job_start", {
       command: "kill -KILL $$",
-      label: "Kill its own shell",
+      label: "Signal its own shell",
     });
-    const killedMessage = await pi.waitForEnd(2);
-    assert.equal(killedMessage.details.status, "exited SIGKILL");
-    assert.equal(killedMessage.details.exitCode, null);
-    const killedView = [
-      formatFields(2, "Kill its own shell", "kill -KILL $$", "exited SIGKILL"),
-      `Output file: ${toOutputPath(killedStart.text)} (0 lines, 0B)`,
+    const signalMessage = await pi.waitForEnd(2);
+    assert.equal(signalMessage.details.status, "exited SIGKILL");
+    assert.equal(signalMessage.details.exitCode, null);
+    const signalView = [
+      formatFields(2, "Signal its own shell", "kill -KILL $$", "exited SIGKILL"),
+      `Output file: ${toOutputPath(signalStart.text)} (0 lines, 0B)`,
     ].join("\n");
-    assert.equal(maskDuration(killedMessage.content), toEndMessage(killedView));
-    assert.equal(await view(2), killedView);
+    assert.equal(maskDuration(signalMessage.content), toEndMessage(signalView));
+    assert.equal(await view(2), signalView);
 
     // The user deletes the output file before the job ends.
     // Both still show the fields, with no line count or size, then the read error.

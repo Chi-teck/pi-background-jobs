@@ -8,6 +8,7 @@ import {
   fauxProvider,
   fauxToolCall,
   type AssistantMessage,
+  type FauxProviderHandle,
   type JsonObject,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -28,9 +29,9 @@ const toText = (message: Readonly<Message>): string =>
     : message.content.map((block) => block.text ?? "").join("");
 
 /**
- * Adds the fake model.
+ * The fake model's provider. A program that hosts pi through its SDK passes `getModel()` to the session.
  */
-export default function (pi: ExtensionAPI): void {
+export function createFakeProvider(): FauxProviderHandle {
   const faux = fauxProvider();
   /**
    * The fake model's answer to the last message in `context`.
@@ -46,5 +47,12 @@ export default function (pi: ExtensionAPI): void {
     return fauxAssistantMessage(`faux saw ${lastMessage?.role}: ${text.slice(0, 60)}`);
   };
   faux.setResponses(Array.from({ length: 1000 }, () => reply));
-  pi.registerProvider(faux.provider);
+  return faux;
+}
+
+/**
+ * Adds the fake model.
+ */
+export default function (pi: ExtensionAPI): void {
+  pi.registerProvider(createFakeProvider().provider);
 }

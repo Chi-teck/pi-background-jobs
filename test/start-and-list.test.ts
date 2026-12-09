@@ -98,10 +98,10 @@ test(
     // Two jobs that end after the call has returned, one by an exit code and one by a signal.
     const fromIndex = pi.events.length;
     const exitCommand = "echo before-exit; sleep 2; exit 3";
-    const killCommand = "echo before-kill; sleep 3; kill -KILL $$";
+    const signalCommand = "echo before-signal; sleep 3; kill -KILL $$";
     const exitStart = await start(exitCommand, "Exit with code 3");
-    const killStart = await start(killCommand, "Kill its own shell");
-    const paths = [path, toOutputPath(exitStart.text), toOutputPath(killStart.text)];
+    const signalStart = await start(signalCommand, "Signal its own shell");
+    const paths = [path, toOutputPath(exitStart.text), toOutputPath(signalStart.text)];
     const runningList = (await pi.callTool("job_list", {})).text;
     assert.equal(
       runningList,
@@ -110,7 +110,7 @@ test(
         "|----|-------|--------|",
         "| 1 | Show the job's environment | exited 0 |",
         "| 2 | Exit with code 3 | running |",
-        "| 3 | Kill its own shell | running |",
+        "| 3 | Signal its own shell | running |",
       ].join("\n"),
     );
 
@@ -118,13 +118,13 @@ test(
     await pi.waitForEnd(2);
     await pi.waitForEnd(3);
     const exitView = (await pi.callTool("job_view", { id: 2 })).text;
-    const killView = (await pi.callTool("job_view", { id: 3 })).text;
+    const signalView = (await pi.callTool("job_view", { id: 3 })).text;
     assert.match(exitView, /^Duration: 2s$/mu);
-    assert.match(killView, /^Duration: 3s$/mu);
+    assert.match(signalView, /^Duration: 3s$/mu);
     await sleep(1100);
     const runTimeMessage = "the run times grow after the jobs have ended";
     assert.equal((await pi.callTool("job_view", { id: 2 })).text, exitView, runTimeMessage);
-    assert.equal((await pi.callTool("job_view", { id: 3 })).text, killView, runTimeMessage);
+    assert.equal((await pi.callTool("job_view", { id: 3 })).text, signalView, runTimeMessage);
 
     // A label's | and line breaks would break the table; elsewhere, only its line breaks would break a line.
     const tableStart = await start("true", "Lint | test\nand\r\nbuild");
@@ -146,7 +146,7 @@ test(
         "|----|-------|--------|",
         "| 1 | Show the job's environment | exited 0 |",
         "| 2 | Exit with code 3 | exited 3 |",
-        "| 3 | Kill its own shell | exited SIGKILL |",
+        "| 3 | Signal its own shell | exited SIGKILL |",
         "| 4 | Lint \\| test and build | exited 0 |",
       ].join("\n"),
     );

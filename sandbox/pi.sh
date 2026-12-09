@@ -31,7 +31,7 @@ if [ "${1-}" = __inside__ ]; then
   status=0
   pi "$@" || status=$?
   # Every process but this shell and ps. This shell is PID 1 (--as-pid-1): orphans become its
-  # children, and when it exits, the kernel kills every process left in the sandbox.
+  # children, and when it exits, the kernel sends SIGKILL to every process left in the sandbox.
   all=$(ps -N -C ps -o pid=,ppid=,pgid=,args=)
   left=$(awk -v me=$$ '$1 != me' <<<"$all")
   if [ -n "$left" ]; then

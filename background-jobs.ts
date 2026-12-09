@@ -136,7 +136,7 @@ const GAVE_UP_WARNING =
 
 /**
  * Prepended to each agent bash command. On exit, the shell sends SIGTERM to its process group, ignoring it itself, so
- * what the command left in the background stops with the call. pi makes the shell a group leader; otherwise the kill
+ * what the command left in the background stops with the call. pi makes the shell a group leader; otherwise the signal
  * reaches nothing. The note comes only for the shell's own running jobs, and not at all where `jobs` has no `-r`.
  */
 const EXIT_TRAP =
@@ -438,7 +438,6 @@ export default function (pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, sessionCtx) => {
     ctx = sessionCtx;
-    process.on("exit", forceStopAll);
   });
   // Every job stops with the session: a new extension instance could not see, stop or report them.
   pi.on("session_shutdown", async () => {
@@ -448,7 +447,7 @@ export default function (pi: ExtensionAPI): void {
       clearInterval(job.sizeTimer);
     }
     await Promise.all(jobs.map((job) => stop(job))); // pi waits for this handler
-    process.off("exit", forceStopAll); // Otherwise each /reload would add one
+    process.off("exit", forceStopAll); // Otherwise each /reload would leave one
   });
 
   // What an agent's bash command leaves in the background stops when the call ends: see EXIT_TRAP. The hook gets a
@@ -545,6 +544,11 @@ export default function (pi: ExtensionAPI): void {
         startedAtMs: Date.now(),
         waiterCount: 0,
       };
+      // Added with the first job, not at session_start: a host with many sessions in one process would otherwise
+      // get Node's warning of a leak at the 11th session.
+      if (!jobs.length) {
+        process.on("exit", forceStopAll);
+      }
       jobs.push(job);
       child.once("exit", (code, signal) => {
         job.exitCode = code;

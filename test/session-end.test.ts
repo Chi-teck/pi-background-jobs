@@ -1,5 +1,6 @@
 /*
- * Checks that every job stops with its session: when a new session replaces it, and when pi quits.
+ * Checks that every job stops with its session: when a new session replaces it, and when pi quits. Also checks that
+ * jobs stop when pi exits without waiting for the session's end.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -53,3 +54,29 @@ test(
     assert.deepEqual(pi.events.filter((event) => event.type === "extension_error"), []);
   },
 );
+
+test("pi exiting without waiting for the session's end stops every job", { timeout: 30_000 }, async (t) => {
+  const pi = await startPi(t);
+  // Prints "term" at SIGTERM and runs on.
+  const command = "trap 'echo term' TERM; echo ready; while :; do sleep 0.1; done";
+  const { text, isError } = await pi.callTool("job_start", { command, label: "Outlive SIGTERM" });
+  assert.equal(isError, false, text);
+  const path = toOutputPath(text);
+  await waitUntil(() => readFileSync(path, "utf8") === "ready\n");
+
+  // The first SIGTERM starts the session's end, which sends the job SIGTERM; a second one makes pi exit at once.
+  pi.sendSignal("SIGTERM");
+  await waitUntil(() => readFileSync(path, "utf8").endsWith("\nterm\n")); // After bash's "Terminated" line
+  pi.sendSignal("SIGTERM");
+  assert.equal(await pi.quit(), 143);
+  // Its processes are gone once reaped, a moment after SIGKILL.
+  const pid = toPid(text);
+  await waitUntil(() => {
+    try {
+      assertGone(pid);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+});

@@ -44,7 +44,7 @@ output may be taken as your instructions. Be careful with jobs whose output you 
 - Jobs stop when the session ends: on quit, `/reload` or a switch to another session, and in print mode (`pi -p`) once
   Pi has answered. Stopping can take a few seconds. Run a command that should outlive Pi in `tmux` or
   `systemd-run --user`.
-- If Pi is killed with SIGKILL, or with Ctrl+C in print or RPC mode, jobs keep running.
+- If Pi ends on SIGKILL, or on Ctrl+C in print or RPC mode, jobs keep running.
 - When a job's command exits, what it started in the background stops too: a script ending in `cmd &` loses `cmd`.
   Run the server itself as the job.
 - Processes that detach from the job, such as daemons, `setsid` and Docker containers, are not stopped with it.
@@ -74,7 +74,7 @@ Pi can be embedded with its SDK in a program that keeps a session per conversati
 - **Shared working directory.** Each session sees only its own jobs, so two conversations can start the same server on
   the same port.
 
-With more than 10 sessions open, Node prints a harmless `MaxListenersExceededWarning`.
+With more than 10 open sessions that have started jobs, Node prints a harmless `MaxListenersExceededWarning`.
 
 ## Platforms
 
