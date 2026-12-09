@@ -28,7 +28,7 @@ test(
     assert.equal((await pi.send({ type: "new_session" })).success, true);
     let elapsedMs = Date.now() - startMs;
     // The response also waits for the new session to load its extensions.
-    assert.ok(elapsedMs >= 5000 && elapsedMs < 9000, `${elapsedMs} ms`);
+    assert.ok(elapsedMs >= 5_000 && elapsedMs < 9_000, `${elapsedMs} ms`);
     assertGone(firstPid);
     assert.deepEqual(await pi.callTool("job_list", {}), {
       text: "No background jobs.",
@@ -44,7 +44,7 @@ test(
     startMs = Date.now();
     assert.equal(await pi.quit(), 0);
     elapsedMs = Date.now() - startMs;
-    assert.ok(elapsedMs >= 5000 && elapsedMs < 7000, `${elapsedMs} ms`);
+    assert.ok(elapsedMs >= 5_000 && elapsedMs < 7_000, `${elapsedMs} ms`);
     assertGone(secondPid);
 
     const customMessages = pi.events.filter(

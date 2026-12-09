@@ -48,7 +48,7 @@ export default function (pi: ExtensionAPI): void {
     }
     return fauxAssistantMessage(`faux saw ${lastMessage?.role}: ${text.slice(0, 60)}`);
   };
-  faux.setResponses(Array.from({ length: 1000 }, () => reply));
+  faux.setResponses(Array.from({ length: 1_000 }, () => reply));
   pi.registerProvider(faux.provider);
 
   pi.registerCommand("sandbox-reload", {

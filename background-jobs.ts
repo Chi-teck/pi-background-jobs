@@ -121,7 +121,7 @@ type ReadOutputResult = {
 /**
  * The size of an output file at which its job stops, as in pi's exec: /tmp is often held in RAM.
  */
-const OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
+const OUTPUT_LIMIT_BYTES = 256 * 1_024 * 1_024;
 
 /**
  * The variables pi's bash sets. A job inherits them when pi was started from another pi's bash.
@@ -163,7 +163,7 @@ const toToolResult = (text: string, details?: JobDetails): AgentToolResult<JobDe
  * A duration as the tools show it, such as `45s`, `2m 5s` or `1h 3m`: rounded down, in two parts at most.
  */
 const formatDuration = (durationMs: number): string => {
-  const seconds = Math.floor(durationMs / 1000);
+  const seconds = Math.floor(durationMs / 1_000);
   if (seconds < 60) {
     return `${seconds}s`;
   }
@@ -205,7 +205,7 @@ const readOutput = (path: string, maxBytes: number, maxLines: number): ReadOutpu
     let data = tail.subarray(0, readSync(fd, tail, 0, tail.length, tailStart - extraBytes));
     let lineCount = sizeBytes > 0 && data[data.length - 1] !== 10 ? 1 : 0;
     // A plain loop: indexOf is many times slower on short lines, such as `yes` printing up to the output limit.
-    const buffer = Buffer.alloc(Math.min(sizeBytes, 1024 * 1024));
+    const buffer = Buffer.alloc(Math.min(sizeBytes, 1_024 * 1_024));
     let position = 0;
     let readBytes = 1;
     while (position < sizeBytes && readBytes > 0) {
@@ -373,7 +373,7 @@ export default function (pi: ExtensionAPI): void {
     }
     const { id, label, command, status, outputPath } = job;
     const durationMs = job.endedAtMs - job.startedAtMs;
-    const jobText = formatJob(job, 4096, 20);
+    const jobText = formatJob(job, 4_096, 20);
     try {
       pi.sendMessage<EndDetails>(
         {
@@ -415,14 +415,14 @@ export default function (pi: ExtensionAPI): void {
       job.status = status;
     }
     if (!waitOnly && job.forceStopAtMs === undefined) {
-      job.forceStopAtMs = Date.now() + 5000;
+      job.forceStopAtMs = Date.now() + 5_000;
       signalGroup(job, "SIGTERM");
     }
     job.stopPromise ??= (async () => {
       const isForceStopTime = (afterMs: number): boolean =>
         job.forceStopAtMs !== undefined && Date.now() >= job.forceStopAtMs + afterMs;
       let alive = signalGroup(job, 0);
-      while (alive && !isForceStopTime(2000)) {
+      while (alive && !isForceStopTime(2_000)) {
         await sleep(100);
         alive = signalGroup(job, isForceStopTime(0) ? "SIGKILL" : 0);
       }
@@ -527,7 +527,7 @@ export default function (pi: ExtensionAPI): void {
       if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
         throw new Error("Invalid timeout: must be a finite number of seconds");
       }
-      if (timeout !== undefined && timeout * 1000 > 2_147_483_647) {
+      if (timeout !== undefined && timeout * 1_000 > 2_147_483_647) {
         throw new Error("Invalid timeout: maximum is 2147483.647 seconds");
       }
 
@@ -599,7 +599,7 @@ export default function (pi: ExtensionAPI): void {
       if (timeout !== undefined) {
         job.timeoutTimer = setTimeout(() => {
           void stop(job, "timed out");
-        }, timeout * 1000);
+        }, timeout * 1_000);
       }
       job.sizeTimer = setInterval(() => {
         let sizeBytes = 0;
@@ -647,7 +647,7 @@ export default function (pi: ExtensionAPI): void {
         signalGroup(job, signal);
         job.stopSignal = signal;
         job.waiterCount++;
-        for (let waitedMs = 0; !job.endedAtMs && waitedMs < 2500; waitedMs += 500) {
+        for (let waitedMs = 0; !job.endedAtMs && waitedMs < 2_500; waitedMs += 500) {
           await sleep(500);
         }
         job.waiterCount--; // No await follows: an end from here on sends its message

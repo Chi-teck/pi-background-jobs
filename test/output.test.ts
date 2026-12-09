@@ -18,7 +18,7 @@ const READ_ERROR_PREFIX = "\nCannot read the output file: ";
  * A size as pi's formatSize shows it, for the sizes these tests meet: the test process does not load pi.
  */
 const formatSize = (bytes: number): string =>
-  bytes < 1024 ? `${bytes}B` : `${(bytes / 1024).toFixed(1)}KB`;
+  bytes < 1_024 ? `${bytes}B` : `${(bytes / 1_024).toFixed(1)}KB`;
 
 /**
  * The fields that start job_view's result and follow the end message's first line, up to the output file's path.
@@ -65,7 +65,7 @@ test(
       signalled: false,
     });
     const lastLines = [
-      ...Array.from({ length: 18 }, (_, i) => `line ${2483 + i}`),
+      ...Array.from({ length: 18 }, (_, i) => `line ${2_483 + i}`),
       "red text",
       "progress 100%",
     ];
@@ -96,7 +96,7 @@ test(
         formatFields(1, "Print many lines", command, "exited 1"),
         fileLine,
         "Output (last 47 lines):",
-        ...Array.from({ length: 45 }, (_, i) => `line ${2456 + i}`),
+        ...Array.from({ length: 45 }, (_, i) => `line ${2_456 + i}`),
         "red text",
         "progress 100%",
       ].join("\n"),
@@ -128,7 +128,7 @@ test(
     const longPath = toOutputPath(longStart.text);
     const longText = [
       formatFields(3, longLabel, longCommand, "exited 0"),
-      `Output file: ${longPath} (1 line, ${formatSize(6001)})`,
+      `Output file: ${longPath} (1 line, ${formatSize(6_001)})`,
     ].join("\n");
     const longMessage = await pi.waitForEnd(3);
     assert.equal(maskDuration(longMessage.content), toEndMessage(longText));

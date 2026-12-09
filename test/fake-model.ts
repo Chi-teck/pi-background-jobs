@@ -46,7 +46,7 @@ export function createFakeProvider(): FauxProviderHandle {
     }
     return fauxAssistantMessage(`faux saw ${lastMessage?.role}: ${text.slice(0, 60)}`);
   };
-  faux.setResponses(Array.from({ length: 1000 }, () => reply));
+  faux.setResponses(Array.from({ length: 1_000 }, () => reply));
   return faux;
 }
 

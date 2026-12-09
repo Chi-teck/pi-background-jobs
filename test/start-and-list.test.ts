@@ -121,7 +121,7 @@ test(
     const signalView = (await pi.callTool("job_view", { id: 3 })).text;
     assert.match(exitView, /^Duration: 2s$/mu);
     assert.match(signalView, /^Duration: 3s$/mu);
-    await sleep(1100);
+    await sleep(1_100);
     const runTimeMessage = "the run times grow after the jobs have ended";
     assert.equal((await pi.callTool("job_view", { id: 2 })).text, exitView, runTimeMessage);
     assert.equal((await pi.callTool("job_view", { id: 3 })).text, signalView, runTimeMessage);
@@ -152,7 +152,7 @@ test(
     );
 
     // A spawn that throws at once: the command is over Linux's limit for one argument.
-    const tooLongStart = await start(`echo ${"x".repeat(2 * 1024 * 1024)}`, "Too long");
+    const tooLongStart = await start(`echo ${"x".repeat(2 * 1_024 * 1_024)}`, "Too long");
     assert.equal(tooLongStart.isError, true);
     assert.match(tooLongStart.text, /E2BIG/u);
     // A spawn that leaves child.pid unset: the working directory is gone.
@@ -202,7 +202,7 @@ test(
     const fromIndex = pi.events.length;
 
     // A job that outlived its session would end meanwhile; a call on the old, stale context would end pi.
-    await sleep(2000);
+    await sleep(2_000);
     assert.deepEqual(await pi.callTool("job_list", {}), {
       text: "No background jobs.",
       isError: false,

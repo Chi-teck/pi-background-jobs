@@ -140,7 +140,7 @@ test(
 
     // A job that ends at SIGTERM, the default: job_stop returns at once and shows it as job_view does.
     const sleeperStop = await stop(1);
-    assertElapsed(sleeperStop.elapsedMs, 0, 1500);
+    assertElapsed(sleeperStop.elapsedMs, 0, 1_500);
     const sleeperView = formatView(sleeper, "exited SIGTERM", ["some output"]);
     assert.equal(sleeperStop.text, sleeperView);
     assert.equal(await view(1), sleeperView);
@@ -151,7 +151,7 @@ test(
     const interruptCommand = "trap 'echo interrupted; exit 130' INT; echo ready; sleep 600 & wait";
     const interruptJob = await startReady(interruptCommand, "Interrupt");
     const interruptStop = await stop(2, "SIGINT");
-    assertElapsed(interruptStop.elapsedMs, 0, 1500);
+    assertElapsed(interruptStop.elapsedMs, 0, 1_500);
     const interruptView = formatView(interruptJob, "exited 130", ["ready", "interrupted"]);
     assert.equal(interruptStop.text, interruptView);
     assertGone(interruptJob.pid);
@@ -169,10 +169,10 @@ test(
     const wrappedJob = await startReady(wrappedCommand, "Shut down slowly behind a shell");
     const trapperStartMs = Date.now();
     const trapperStop = await stop(4);
-    assertElapsed(trapperStop.elapsedMs, 2500, 3500);
+    assertElapsed(trapperStop.elapsedMs, 2_500, 3_500);
     assert.equal(trapperStop.text, formatView(trapper, "running", ["ready"]));
     const wrappedStop = await stop(5);
-    assertElapsed(wrappedStop.elapsedMs, 2500, 3500);
+    assertElapsed(wrappedStop.elapsedMs, 2_500, 3_500);
     // The shell has exited; the process it ran has not.
     const stoppingStatus = "stopping (exited SIGTERM)";
     assert.equal(wrappedStop.text, formatView(wrappedJob, stoppingStatus, ["ready"]));
@@ -180,7 +180,7 @@ test(
     const stoppingRow = "| 5 | Shut down slowly behind a shell | stopping (exited SIGTERM) |";
     assert.ok(stoppingList.includes(`\n${stoppingRow}`), stoppingList);
     const slowStop = await stop(3);
-    assertElapsed(slowStop.elapsedMs, 2500, 3500);
+    assertElapsed(slowStop.elapsedMs, 2_500, 3_500);
     assert.equal(slowStop.text, formatView(slowJob, "running", ["ready"]));
     // The job that was still running gets the end message: a clean shutdown is `exited 0`.
     const slowEnd = await pi.waitForEnd(3);
@@ -190,11 +190,11 @@ test(
     assert.equal(maskDuration(slowEnd.content), toEndMessage(slowView));
     assertGone(slowJob.pid);
     // No SIGKILL comes on its own, even after the 5 s that other stops wait; the agent sends it.
-    await sleep(Math.max(0, trapperStartMs + 5500 - Date.now()));
+    await sleep(Math.max(0, trapperStartMs + 5_500 - Date.now()));
     assert.match(await view(4), /^Status: running$/mu);
     assertThere(trapper.pid);
     const forcedStop = await stop(4, "SIGKILL");
-    assertElapsed(forcedStop.elapsedMs, 0, 1500);
+    assertElapsed(forcedStop.elapsedMs, 0, 1_500);
     assert.equal(forcedStop.text, formatView(trapper, "exited SIGKILL", ["ready"]));
     assertGone(trapper.pid);
     // The process behind the shell gets 6 s to save, more than the 5 s after which other stops send SIGKILL.
@@ -207,7 +207,7 @@ test(
     const exiter = await start("exit 3", "Exit with code 3");
     assert.equal((await pi.waitForEnd(6)).details.signalled, false);
     const exiterStop = await stop(6, "SIGKILL");
-    assertElapsed(exiterStop.elapsedMs, 0, 1500);
+    assertElapsed(exiterStop.elapsedMs, 0, 1_500);
     assert.equal(exiterStop.text, formatView(exiter, "exited 3", []));
     assertGone(exiter.pid);
 
@@ -216,7 +216,7 @@ test(
     const { details, content } = await pi.waitForEnd(7);
     assert.equal(details.status, "timed out");
     assert.equal(details.exitCode, null); // The shell died of SIGTERM
-    assertElapsed(details.durationMs, 1000, 3000);
+    assertElapsed(details.durationMs, 1_000, 3_000);
     const timedFields =
       "<job-notification>\nBackground job ended.\nID: 7\nLabel: Time out\n" +
       "Command: sleep 600\nStatus: timed out\n";
@@ -231,7 +231,7 @@ test(
       return listText.includes("\n| 8 | Ignore SIGTERM, then time out | stopping (timed out) |");
     });
     const joinedStop = await stop(8, "SIGKILL");
-    assertElapsed(joinedStop.elapsedMs, 0, 1500);
+    assertElapsed(joinedStop.elapsedMs, 0, 1_500);
     assert.equal(joinedStop.text, formatView(stubbornJob, "timed out", ["ready"]));
     assertGone(stubbornJob.pid);
 
@@ -240,7 +240,7 @@ test(
     assert.equal((await pi.waitForEnd(9)).details.status, "exited 0");
     const leaver = await start("echo started; sleep 600 &", "Leave a process behind", 2);
     assert.equal((await pi.waitForEnd(10)).details.status, "exited 0");
-    await sleep(2100); // Past both timeouts
+    await sleep(2_100); // Past both timeouts
     const lastList = (await pi.callTool("job_list", {})).text;
     assert.ok(lastList.includes("\n| 9 | Exit before the timeout | exited 0 |"), lastList);
     assert.ok(lastList.includes("\n| 10 | Leave a process behind | exited 0 |"), lastList);
@@ -286,7 +286,7 @@ test("a job stops at the 256 MiB output limit", { timeout: 30_000 }, async (t) =
     `Command: ${command}\nStatus: output limit\n`;
   assert.ok(message.content.startsWith(fields), message.content);
   const sizeBytes = statSync(toOutputPath(startResult.text)).size;
-  const mibBytes = 1024 * 1024;
+  const mibBytes = 1_024 * 1_024;
   assert.ok(sizeBytes >= 256 * mibBytes && sizeBytes < 320 * mibBytes, `${sizeBytes} bytes`);
   assertGone(toPid(startResult.text));
 
