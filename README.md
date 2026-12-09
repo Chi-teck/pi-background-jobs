@@ -2,7 +2,7 @@
 
 A [Pi](https://pi.dev) extension that runs long commands, such as dev servers, watchers, builds and test runs, as
 background jobs. The agent keeps working and answering your messages while a job runs, and it is told when the job
-ends.
+ends. It can also run several jobs in parallel.
 
 It gives the agent four tools, `job_start`, `job_list`, `job_view` and `job_stop`, and stops what its `bash` commands
 leave running in the background, as with `cmd &`, when they end. It is one TypeScript file, with no dependencies and no

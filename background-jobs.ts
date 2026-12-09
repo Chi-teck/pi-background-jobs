@@ -460,14 +460,15 @@ export default function (pi: ExtensionAPI): void {
     description:
       "Run a shell command in the background and return at once. Use it instead of bash " +
       "for commands that run until stopped, such as servers and watchers, or that may " +
-      "take more than about a minute; never leave a process running after a bash call " +
-      "(a trailing `&`, `nohup`, `disown`). The command runs like bash, with stdin from " +
-      "/dev/null and its output in a file. When it ends, you get a <job-notification> " +
-      "message with its status and the end of its output: do not sleep or poll job_view " +
-      "to wait for it, but go on with other work or end your turn. A server never ends: " +
-      "to see that it is ready, check job_view or send it a request. Jobs stop when the " +
-      "session ends.",
-    promptSnippet: "Run a command as a background job (servers, watchers, long scripts and tests)",
+      "take more than about a minute, and to run several commands in parallel; never " +
+      "leave a process running after a bash call (a trailing `&`, `nohup`, `disown`). " +
+      "The command runs like bash, with stdin from /dev/null and its output in a file. " +
+      "When it ends, you get a <job-notification> message with its status and the end " +
+      "of its output: do not sleep or poll job_view to wait for it, but go on with other " +
+      "work or end your turn. A server never ends: to see that it is ready, check " +
+      "job_view or send it a request. Jobs stop when the session ends.",
+    promptSnippet:
+      "Run a command as a background job (servers, watchers, long scripts and tests), or several in parallel",
     parameters: Type.Object({
       command: Type.String({ description: "Shell command to run" }),
       label: Type.String({ description: "Short label for the job" }),

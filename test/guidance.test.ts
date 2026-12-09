@@ -11,7 +11,7 @@ import { assertGone, startPi, type Event } from "./helper.ts";
  * The lines of the job tools in the system prompt's tool list, word for word.
  */
 const TOOL_LINES = [
-  "- job_start: Run a command as a background job (servers, watchers, long scripts and tests)",
+  "- job_start: Run a command as a background job (servers, watchers, long scripts and tests), or several in parallel",
   "- job_stop: Stop a background job",
   "- job_list: List this session's background jobs",
   "- job_view: Show a background job's status and the end of its output",
@@ -22,8 +22,8 @@ const TOOL_LINES = [
  */
 const CHOOSING =
   "Use it instead of bash for commands that run until stopped, such as servers and watchers, " +
-  "or that may take more than about a minute; never leave a process running after a bash call " +
-  "(a trailing `&`, `nohup`, `disown`).";
+  "or that may take more than about a minute, and to run several commands in parallel; " +
+  "never leave a process running after a bash call (a trailing `&`, `nohup`, `disown`).";
 
 /**
  * The note bash prints when it stops what a command left in the background, word for word.
