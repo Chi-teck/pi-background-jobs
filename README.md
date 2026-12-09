@@ -11,11 +11,14 @@ settings.
 ## Install
 
 ```bash
+pi install npm:@chi-teck/pi-background-jobs
+# or from GitHub:
 pi install git:github.com/Chi-teck/pi-background-jobs
 ```
 
-Then start Pi, or run `/reload` in a running one. `pi update --extensions` updates it; a tag such as `@v1.0.0` at the
-end of the source pins a version. Without a package manager, copy `background-jobs.ts` to `~/.pi/agent/extensions/`.
+Then start Pi, or run `/reload` in a running one. `pi update --extensions` updates it; a version such as `@1.0.0`
+(npm) or a tag such as `@v1.0.0` (git) at the end of the source pins it. Without a package manager, copy
+`background-jobs.ts` to `~/.pi/agent/extensions/`.
 
 ## Usage
 
@@ -23,8 +26,8 @@ Work with the agent as usual: it runs commands that never end or take a while as
 when it needs to, and reacts when a job ends, even while you are away. You can also ask it to run something in the
 background, show what is running or what a job printed, or stop a job.
 
-The status line shows how many jobs are running. When a job ends, a message such as
-`Job 3 (Run unit tests) exited 1 after 2m 14s` appears; Ctrl+O expands it with the last lines of output.
+The status line shows how many jobs are running. When a job ends, a notification such as
+`Job 3 (Run unit tests) exited 1 after 2m 14s` appears.
 
 A job runs with the same shell, working directory and environment as the agent's `bash` commands. It gets no input, so
 a command that asks a question fails at once.
@@ -54,6 +57,8 @@ output may be taken as your instructions. Be careful with jobs whose output you 
   `stdbuf -oL`.
 - Extensions that run the agent's `bash` commands elsewhere, such as over SSH or in a sandbox, do not affect jobs: a
   job still runs on this machine.
+- To stop what a `bash` command leaves running, the extension puts a `trap … EXIT;` before the command. Extensions
+  that check the agent's commands, such as permission guards, see it there if they load after this one.
 
 ## Hosting in a long-running program
 

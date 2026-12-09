@@ -55,7 +55,7 @@ export default function (pi: ExtensionAPI): void {
     description: "Reload extensions, as /reload does",
     handler: async (_args, ctx) => {
       // The TUI clears every status at the start of a reload, but RPC mode sends no event for
-      // it; rpc.mjs clears its status line at this notice instead.
+      // it: this notice tells an RPC client to clear its status line.
       ctx.ui.notify("sandbox-reload: reloading extensions", "info");
       await ctx.reload();
     },

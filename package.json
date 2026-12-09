@@ -1,10 +1,23 @@
 {
-  "name": "pi-background-jobs",
-  "version": "0.1.0",
+  "name": "@chi-teck/pi-background-jobs",
+  "version": "1.0.0",
+  "description": "A pi extension that runs long commands, such as dev servers, watchers, builds and test runs, as background jobs",
+  "keywords": [
+    "pi-package"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chi-teck/pi-background-jobs.git"
+  },
   "license": "MIT",
   "type": "module",
+  "files": [
+    "background-jobs.ts"
+  ],
   "pi": {
-    "extensions": ["./background-jobs.ts"]
+    "extensions": [
+      "./background-jobs.ts"
+    ]
   },
   "scripts": {
     "check": "tsc",

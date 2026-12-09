@@ -317,7 +317,7 @@ const signalGroup = (job: Job, signal: NodeJS.Signals | 0): boolean => {
 };
 
 /**
- * Sets up the extension for one session: the job tools, the end message's renderer and the hooks.
+ * Sets up the extension for one session: the job tools and the hooks.
  */
 export default function (pi: ExtensionAPI): void {
   const jobs: Job[] = [];
