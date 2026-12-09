@@ -3,7 +3,7 @@
  *
  * The job_start tool runs a command in a process group of its own, with its output in a file; job_stop, job_list
  * and job_view act on the session's jobs. The agent gets a message when a job ends, and every job stops with the
- * session.
+ * session: when the session opens again, the agent is told which jobs this stopped.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, fstatSync, mkdtempSync, openSync, readSync, statSync } from "node:fs";
@@ -96,6 +96,13 @@ type EndDetails = {
 };
 
 /**
+ * The `details` of job_start's result, and of job_stop's when it shows the job's end, which pi stores in the session.
+ */
+type JobDetails = {
+  id: number;
+};
+
+/**
  * What readOutput reads from an output file.
  */
 type ReadOutputResult = {
@@ -145,11 +152,11 @@ const EXIT_TRAP =
   `trap "" TERM; kill -TERM -- -$$ 2>/dev/null' EXIT`;
 
 /**
- * A tool result that shows `text` to the model.
+ * A tool result that shows `text` to the model, with `details` for the session.
  */
-const toToolResult = (text: string): AgentToolResult<undefined> => ({
+const toToolResult = (text: string, details?: JobDetails): AgentToolResult<JobDetails | undefined> => ({
   content: [{ type: "text", text }],
-  details: undefined,
+  details,
 });
 
 /**
@@ -314,6 +321,8 @@ const signalGroup = (job: Job, signal: NodeJS.Signals | 0): boolean => {
  */
 export default function (pi: ExtensionAPI): void {
   const jobs: Job[] = [];
+  // The highest job ID the session used before this instance started: IDs go on from it.
+  let previousMaxId = 0;
   let outputDir: string | undefined;
   let ctx: ExtensionContext | undefined;
   // Once set, nothing calls pi or ctx: both throw after the session is replaced.
@@ -438,6 +447,35 @@ export default function (pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, sessionCtx) => {
     ctx = sessionCtx;
+    // The jobs in the branch whose end the agent did not see: the session's last end stopped them. Nothing is written
+    // while the session closes, so this also covers pi being killed.
+    const stoppedIds = new Set<number>();
+    for (const entry of sessionCtx.sessionManager.getBranch()) {
+      if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.details) {
+        const { id } = entry.message.details as JobDetails;
+        if (entry.message.toolName === "job_start") {
+          stoppedIds.add(id);
+          previousMaxId = Math.max(previousMaxId, id);
+        } else if (entry.message.toolName === "job_stop") {
+          stoppedIds.delete(id);
+        }
+      } else if (entry.type === "custom_message" && entry.customType === "background-job") {
+        stoppedIds.delete((entry.details as EndDetails).id);
+      } else if (entry.type === "custom_message" && entry.customType === "background-jobs-stopped") {
+        stoppedIds.clear(); // The agent was told of every job before it
+      }
+    }
+    if (stoppedIds.size) {
+      const ids = [...stoppedIds].join(", ");
+      pi.sendMessage({
+        customType: "background-jobs-stopped",
+        content:
+          "<job-notification>\nBackground jobs stopped when the session ended, unless they had ended before: " +
+          `${ids}. Their output files may be gone.\n</job-notification>`,
+        display: false,
+      });
+      sessionCtx.ui.notify(`Background jobs stopped when the session ended: ${ids}`, "warning");
+    }
   });
   // Every job stops with the session: a new extension instance could not see, stop or report them.
   pi.on("session_shutdown", async () => {
@@ -513,7 +551,7 @@ export default function (pi: ExtensionAPI): void {
       env.PYTHONUNBUFFERED = "1";
 
       outputDir ??= mkdtempSync(join(tmpdir(), "pi-jobs-")); // Mode 0700
-      const id = jobs.length + 1;
+      const id = previousMaxId + jobs.length + 1;
       const outputPath = join(outputDir, `${id}.output`);
 
       const fd = openSync(outputPath, "w");
@@ -577,7 +615,7 @@ export default function (pi: ExtensionAPI): void {
       }, 250);
       updateStatus();
 
-      return toToolResult(`Started job ${id} (PID ${child.pid}). Output file: ${outputPath}`);
+      return toToolResult(`Started job ${id} (PID ${child.pid}). Output file: ${outputPath}`, { id });
     },
   });
 
@@ -614,7 +652,7 @@ export default function (pi: ExtensionAPI): void {
         }
         job.waiterCount--; // No await follows: an end from here on sends its message
       }
-      return toToolResult(formatJob(job, 512, Infinity));
+      return toToolResult(formatJob(job, 512, Infinity), job.endedAtMs ? { id } : undefined);
     },
   });
 

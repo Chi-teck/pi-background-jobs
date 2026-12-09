@@ -78,8 +78,9 @@ const ROOT_DIR = join(import.meta.dirname, "..");
 
 /**
  * Starts pi and resolves once it answers. The `settings` option goes to settings.json in the run's agent directory,
- * `env` adds variables pi inherits, and `args` adds arguments for pi. When the test ends, pi gets SIGKILL if it still
- * runs, and the run's folder is deleted.
+ * `env` adds variables pi inherits, `args` adds arguments for pi, and `saveSession` keeps the session in a file under
+ * `sessions` rather than only in memory. When the test ends, pi gets SIGKILL if it still runs, and the run's folder is
+ * deleted.
  */
 export async function startPi(
   t: TestContext,
@@ -87,6 +88,7 @@ export async function startPi(
     readonly settings?: object;
     readonly env?: Readonly<Record<string, string>>;
     readonly args?: readonly string[];
+    readonly saveSession?: boolean;
   } = {},
 ): Promise<PiProcess> {
   // HOME is `home`, the agent directory `agent`, sessions go to `sessions`, TMPDIR is `tmp` and pi runs in
@@ -98,7 +100,10 @@ export async function startPi(
   if (options.settings) {
     writeFileSync(join(dir, "agent", "settings.json"), JSON.stringify(options.settings));
   }
-  const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1", "--no-session"];
+  const args = ["--mode", "rpc", "--provider", "faux", "--model", "faux-1"];
+  if (!options.saveSession) {
+    args.push("--no-session");
+  }
   const extensions = ["-e", join(ROOT_DIR, "test", "fake-model.ts"), "-e", ROOT_DIR];
   const piPath = process.env.PI_BIN || "pi";
   const child = spawn(piPath, [...args, ...(options.args ?? []), ...extensions], {

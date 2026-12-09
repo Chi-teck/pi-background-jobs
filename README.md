@@ -42,8 +42,8 @@ output may be taken as your instructions. Be careful with jobs whose output you 
 ## Limitations
 
 - Jobs stop when the session ends: on quit, `/reload` or a switch to another session, and in print mode (`pi -p`) once
-  Pi has answered. Stopping can take a few seconds. Run a command that should outlive Pi in `tmux` or
-  `systemd-run --user`.
+  Pi has answered. Stopping can take a few seconds. When the session opens again, the agent is told which jobs were
+  stopped. Run a command that should outlive Pi in `tmux` or `systemd-run --user`.
 - If Pi ends on SIGKILL, or on Ctrl+C in print or RPC mode, jobs keep running.
 - When a job's command exits, what it started in the background stops too: a script ending in `cmd &` loses `cmd`.
   Run the server itself as the job.
@@ -63,9 +63,9 @@ Pi can be embedded with its SDK in a program that keeps a session per conversati
   run on, untracked, until the host exits. Use `AgentSessionRuntime.dispose()`, or call
   `await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" })` before `dispose()`. It can take
   about 7 seconds.
-- **Idle and short-lived sessions.** Closing a session stops its jobs without telling the agent, so jobs must end
-  within the host's idle period. Where a session closes after one answer, such as a scheduled task, have the agent use
-  `bash`.
+- **Idle and short-lived sessions.** Closing a session stops its jobs, so jobs must end within the host's idle period.
+  The agent learns which jobs were stopped only when the session opens again. Where a session closes after one answer,
+  such as a scheduled task, have the agent use `bash`.
 - **Runs the host did not start.** A job that ends while the agent is idle starts a run: post what the agent does in
   it. A prompt sent during that run needs `streamingBehavior: "steer"` or `"followUp"`.
 - **Output files.** Clean them up with `systemd-tmpfiles` or the unit's `PrivateTmp=yes`.

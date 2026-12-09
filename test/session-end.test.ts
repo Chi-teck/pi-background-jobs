@@ -1,12 +1,13 @@
 /*
  * Checks that every job stops with its session: when a new session replaces it, and when pi quits. Also checks that
- * jobs stop when pi exits without waiting for the session's end.
+ * jobs stop when pi exits without waiting for the session's end, and that the agent is told which jobs stopped when
+ * the session opens again.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { assertGone, startPi, toOutputPath, toPid, TRAP, waitUntil } from "./helper.ts";
+import { assertGone, startPi, toOutputPath, toPid, TRAP, waitUntil, type Event } from "./helper.ts";
 
 test(
   "session end stops every job: a new session, then quitting",
@@ -79,4 +80,66 @@ test("pi exiting without waiting for the session's end stops every job", { timeo
       return false;
     }
   });
+});
+
+test("a reopened session tells the agent once which jobs its end stopped", { timeout: 60_000 }, async (t) => {
+  const pi = await startPi(t, { saveSession: true });
+  const start = async (command: string, label: string): Promise<string> => {
+    const { text, isError } = await pi.callTool("job_start", { command, label });
+    assert.equal(isError, false, text);
+    return text;
+  };
+  // The agent sees job 1 end in its end message, and job 2 in job_stop's result; job 3 runs until the session ends.
+  await start("true", "End on its own");
+  await pi.waitForEnd(1);
+  await start("sleep 600", "End while job_stop waits");
+  assert.match((await pi.callTool("job_stop", { id: 2 })).text, /^Status: exited SIGTERM$/mu);
+  await start("sleep 600", "Run until the end");
+
+  const sessionPath = (await pi.send({ type: "get_state" })).data.sessionFile;
+  /**
+   * Ends the session and opens it again, as a host that closes idle sessions does. Resolves with the events of the
+   * reopening.
+   */
+  const reopen = async (): Promise<Event[]> => {
+    assert.equal((await pi.send({ type: "new_session" })).success, true);
+    const fromIndex = pi.events.length;
+    assert.equal((await pi.send({ type: "switch_session", sessionPath })).success, true);
+    return pi.events.slice(fromIndex);
+  };
+  const isNotice = (event: Readonly<Event>): boolean =>
+    event.type === "message_end" && event.message.customType === "background-jobs-stopped";
+  const isNotification = (event: Readonly<Event>): boolean => event.method === "notify";
+
+  const firstEvents = await reopen();
+  const notices = firstEvents.filter(isNotice);
+  assert.equal(notices.length, 1);
+  assert.equal(
+    notices[0]?.message.content,
+    "<job-notification>\nBackground jobs stopped when the session ended, unless they had ended before: 3. " +
+      "Their output files may be gone.\n</job-notification>",
+  );
+  assert.equal(notices[0]?.message.display, false);
+  const notifications = firstEvents.filter(isNotification);
+  assert.deepEqual(
+    notifications.map(({ message, notifyType }) => ({ message, notifyType })),
+    [{ message: "Background jobs stopped when the session ended: 3", notifyType: "warning" }],
+  );
+
+  // The notice is in the context the next prompt sends to the model, just before it.
+  await pi.prompt("Next prompt");
+  const { messages } = (await pi.send({ type: "get_messages" })).data;
+  const promptIndex = messages.findLastIndex((message: Readonly<Event>) => message.role === "user");
+  assert.equal(messages[promptIndex - 1]?.customType, "background-jobs-stopped");
+
+  // A new job goes on from the highest ID; it ends before the session does.
+  assert.match(await start("true", "Start after reopening"), /^Started job 4 /u);
+  await pi.waitForEnd(4);
+
+  // Reopened again: job 3 has been reported, and job 4 ended in the session.
+  const secondEvents = await reopen();
+  assert.deepEqual(secondEvents.filter(isNotice), []);
+  assert.deepEqual(secondEvents.filter(isNotification), []);
+  assert.equal(pi.stderr, "");
+  assert.deepEqual(pi.events.filter((event) => event.type === "extension_error"), []);
 });
