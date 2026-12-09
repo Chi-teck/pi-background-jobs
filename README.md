@@ -55,6 +55,27 @@ output may be taken as your instructions. Be careful with jobs whose output you 
 - Extensions that run the agent's `bash` commands elsewhere, such as over SSH or in a sandbox, do not affect jobs: a
   job still runs on this machine.
 
+## Hosting in a long-running program
+
+Pi can be embedded with its SDK in a program that keeps a session per conversation for weeks, such as a chat bot.
+
+- **Ending a session.** Jobs stop only at `session_shutdown`, which `session.dispose()` does not send: without it they
+  run on, untracked, until the host exits. Use `AgentSessionRuntime.dispose()`, or call
+  `await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" })` before `dispose()`. It can take
+  about 7 seconds.
+- **Idle and short-lived sessions.** Closing a session stops its jobs without telling the agent, so jobs must end
+  within the host's idle period. Where a session closes after one answer, such as a scheduled task, have the agent use
+  `bash`.
+- **Runs the host did not start.** A job that ends while the agent is idle starts a run: post what the agent does in
+  it. A prompt sent during that run needs `streamingBehavior: "steer"` or `"followUp"`.
+- **Output files.** Clean them up with `systemd-tmpfiles` or the unit's `PrivateTmp=yes`.
+- **Stopping the host.** Jobs outlive a host that exits on a signal without running exit handlers, as Node does on
+  SIGTERM. Under systemd, the default `KillMode=control-group` stops them.
+- **Shared working directory.** Each session sees only its own jobs, so two conversations can start the same server on
+  the same port.
+
+With more than 10 sessions open, Node prints a harmless `MaxListenersExceededWarning`.
+
 ## Platforms
 
 Linux and macOS, though it has been tested only on Linux. Windows is not supported: it lacks process groups and POSIX
